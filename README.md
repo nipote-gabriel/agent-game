@@ -1,0 +1,30 @@
+# Short Track
+
+A mobile-first short track speed skating race in the browser: you against three AI skaters
+on a 108 m oval. Every turn is a left turn, and the turns are where races are won.
+
+## How it plays
+
+- **Push** in a steady rhythm for speed (about 3 pushes a second). Mashing is weak.
+- **Lean in** for the turns (drag the pad left, or hold ← / A). Lean less to go wide.
+- Your blades have a **grip limit**. Carry too much speed into a tight line and you start to
+  **slide** (which scrubs speed); slide too far and you fall. The grip bar shows how close you are.
+- In hard turns you put a **hand down** for extra grip, at a small cost in speed.
+- **Draft** behind other skaters, then pass on the outside or dive inside in a turn.
+- Clipping a block or cutting the infield slows you down.
+
+Distances: 500 m (4 laps), 1000 m (9 laps), 1500 m (14 laps). Rivals: easy, medium or hard.
+
+## Files
+
+- `public/sim.js`: physics, AI and race rules (no DOM, also runs in Node)
+- `public/game.js`: rendering, touch/keyboard input, camera, HUD and race flow
+- `public/index.html`, `public/style.css`: page and UI
+
+Plain HTML/CSS/JS, no build step. Run locally with any static server, e.g.
+`npx serve public` or `python3 -m http.server -d public`.
+
+## Deploy
+
+On Vercel, `vercel.json` serves the `public/` folder. No build command or environment
+variables are needed.

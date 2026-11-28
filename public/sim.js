@@ -1,0 +1,381 @@
+// Short track physics and race logic. No DOM here, so it runs in the browser and
+// in Node (for tests and tuning).
+//
+// World units are meters and seconds, y points up. Skaters go counterclockwise,
+// so every turn is a left turn: "steer" is how hard you lean into the turn.
+(function (root) {
+  const PI = Math.PI;
+  const TAU = PI * 2;
+
+  // Track: two straights joined by two half-circles around the blocks.
+  const Lh = 14.43; // half the straight length
+  const R = 8.0; // block radius around each turn center
+  const L = 4 * Lh + TAU * R; // one lap along the block line (~108 m)
+  const RINK = { hx: 30, hy: 15, r: 8 }; // boards: 60 x 30 m rounded rectangle
+  const BLOCK_ANGLES = [-90, -60, -30, 0, 30, 60, 90].map((d) => (d * PI) / 180);
+
+  // Physics tuning
+  const P = {
+    GRIP: 12, // m/s² of sideways grip from the blades
+    HAND_GRIP: 4, // extra grip with a hand on the ice
+    HAND_DRAG: 0.18, // speed cost of the hand
+    KMAX: 1 / 4.8, // tightest turn (curvature at full lean)
+    DRAG: 0.0042, // air drag
+    ICE: 0.012, // ice friction
+    SKID: 1.3, // speed lost per m/s of sideways slide, per second
+    FALL_SLIP: 2.4, // sliding faster than this sideways = fall
+    STROKE: 1.75, // speed added by a perfect push (at low speed)
+    VMAX: 17.5, // pushes stop helping near this speed
+    DRAFT: 0.6, // drag multiplier when tucked in behind someone
+    RADIUS: 0.42, // skater body radius for bumps
+    FALL_TIME: 1.7,
+  };
+
+  const wrap = (a) => {
+    a = (a + PI) % TAU;
+    return a < 0 ? a + TAU - PI : a - PI;
+  };
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  // Distance along the block line (0..L), starting at the left end of the bottom straight.
+  function trackS(x, y) {
+    if (x > Lh) {
+      const a = Math.atan2(y, x - Lh); // -90°..90°
+      return 2 * Lh + (clamp(a, -PI / 2, PI / 2) + PI / 2) * R;
+    }
+    if (x < -Lh) {
+      let a = Math.atan2(y, x + Lh); // 90°..270°
+      if (a < 0) a += TAU;
+      return 4 * Lh + PI * R + (clamp(a, PI / 2, 1.5 * PI) - PI / 2) * R;
+    }
+    return y < 0 ? x + Lh : 2 * Lh + PI * R + (Lh - x);
+  }
+
+  // Signed distance outside the block line (negative = cutting into the infield).
+  function innerDist(x, y) {
+    if (x > Lh) return Math.hypot(x - Lh, y) - R;
+    if (x < -Lh) return Math.hypot(x + Lh, y) - R;
+    return Math.abs(y) - R;
+  }
+
+  const inTurn = (x) => Math.abs(x) > Lh;
+
+  // Point at distance s along the track, `o` meters outside the block line.
+  function pointAt(s, o) {
+    s = ((s % L) + L) % L;
+    const rr = R + o;
+    if (s < 2 * Lh) return { x: s - Lh, y: -rr, h: 0, turn: false };
+    s -= 2 * Lh;
+    if (s < PI * R) {
+      const a = s / R - PI / 2;
+      return { x: Lh + rr * Math.cos(a), y: rr * Math.sin(a), h: a + PI / 2, turn: true };
+    }
+    s -= PI * R;
+    if (s < 2 * Lh) return { x: Lh - s, y: rr, h: PI, turn: false };
+    s -= 2 * Lh;
+    const a = s / R + PI / 2;
+    return { x: -Lh + rr * Math.cos(a), y: rr * Math.sin(a), h: a + PI / 2, turn: true };
+  }
+
+  const blocks = () => {
+    const out = [];
+    for (const [cx, base] of [[Lh, 0], [-Lh, PI]])
+      for (const a of BLOCK_ANGLES) out.push({ x: cx + R * Math.cos(a + base), y: R * Math.sin(a + base), hit: 0 });
+    return out;
+  };
+
+  const START_S = Lh - 4; // start/finish line on the bottom straight
+
+  function makeSkater(id, name, color, lane, ai) {
+    const p = pointAt(START_S, 0.6 + lane * 1.15);
+    return {
+      id, name, color, ai,
+      x: p.x - 0.6, y: p.y, h: 0, vx: 0, vy: 0,
+      steer: 0, input: 0, // current lean and target lean (-1..1)
+      lastStroke: -9, strokeLeg: 1, strokeAnim: 0,
+      fallen: 0, slip: 0, load: 0, hand: false, draft: false,
+      blockCooldown: 0, offLine: false,
+      s: START_S, dist: 0, finished: false, finishTime: 0, place: 0,
+      pushQuality: 0,
+    };
+  }
+
+  function createRace({ laps = 4, players = [] } = {}) {
+    const skaters = players.map((p, i) => makeSkater(i, p.name, p.color, i, p.ai ? aiProfile(p.ai, i) : null));
+    return { t: 0, laps, skaters, blocks: blocks(), started: false, finishedCount: 0, events: [] };
+  }
+
+  // A push. Quality depends on rhythm: steady pushes ~0.3-0.7s apart are best.
+  function stroke(race, sk) {
+    if (!race.started || sk.fallen > 0 || sk.finished) return 0;
+    const gap = race.t - sk.lastStroke;
+    const q = gap < 0.15 ? 0.1 : gap < 0.28 ? 0.1 + 0.9 * ((gap - 0.15) / 0.13) : gap <= 0.75 ? 1 : 0.9;
+    const dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
+    const f = sk.vx * dir.x + sk.vy * dir.y;
+    let dv = P.STROKE * q * Math.max(0, 1 - Math.max(f, 0) / P.VMAX);
+    if (Math.abs(sk.steer) > 0.45) dv *= 0.88; // crossovers in a turn are a bit weaker
+    sk.vx += dir.x * dv;
+    sk.vy += dir.y * dv;
+    sk.lastStroke = race.t;
+    sk.strokeLeg *= -1;
+    sk.strokeAnim = 1;
+    sk.pushQuality = q;
+    return q;
+  }
+
+  function physics(race, sk, dt) {
+    sk.strokeAnim = Math.max(0, sk.strokeAnim - dt * 3.2);
+    sk.blockCooldown = Math.max(0, sk.blockCooldown - dt);
+
+    if (sk.fallen > 0) {
+      // Sliding on the ice after a fall.
+      sk.fallen -= dt;
+      const k = Math.max(0, 1 - 1.6 * dt);
+      sk.vx *= k;
+      sk.vy *= k;
+      sk.h += dt * 2.2;
+      sk.x += sk.vx * dt;
+      sk.y += sk.vy * dt;
+      sk.load = 0;
+      sk.slip = 0;
+      sk.hand = false;
+      if (sk.fallen <= 0) {
+        // Back up, facing along the track.
+        const p = pointAt(trackS(sk.x, sk.y) + 1, 0);
+        sk.h = p.h;
+        const sp = Math.hypot(sk.vx, sk.vy);
+        sk.vx = Math.cos(sk.h) * sp;
+        sk.vy = Math.sin(sk.h) * sp;
+      }
+      boundaries(race, sk, dt);
+      return;
+    }
+
+    // Lean follows input quickly but not instantly.
+    sk.steer += clamp(sk.input - sk.steer, -5 * dt, 5 * dt);
+
+    let dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
+    let f = sk.vx * dir.x + sk.vy * dir.y;
+
+    // Turning: the blade carves an arc; the body's heading rotates...
+    const yaw = sk.steer * P.KMAX * Math.max(f, 1.5);
+    sk.h += yaw * dt;
+    dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
+    const nrm = { x: -dir.y, y: dir.x }; // skater's left
+    f = sk.vx * dir.x + sk.vy * dir.y;
+    let l = sk.vx * nrm.x + sk.vy * nrm.y;
+
+    // ...and the blades pull the velocity round with limited grip.
+    const needed = Math.abs(f * yaw);
+    sk.hand = sk.steer > 0.5 && f > 7.5 && needed > P.GRIP * 0.8;
+    const grip = P.GRIP + (sk.hand ? P.HAND_GRIP : 0);
+    sk.load = needed / grip;
+    l -= clamp(l, -grip * dt, grip * dt);
+
+    // Sliding sideways scrubs speed; slide too much and you go down.
+    sk.slip = Math.abs(l);
+    f -= P.SKID * sk.slip * dt * Math.sign(f);
+
+    // Drafting: tucked in close behind someone means less air drag.
+    sk.draft = false;
+    for (const o of race.skaters) {
+      if (o === sk || o.fallen > 0) continue;
+      const dx = o.x - sk.x, dy = o.y - sk.y;
+      const ahead = dx * dir.x + dy * dir.y;
+      const side = Math.abs(dx * nrm.x + dy * nrm.y);
+      if (ahead > 0.6 && ahead < 4.5 && side < 1.0) sk.draft = true;
+    }
+    const drag = P.DRAG * f * Math.abs(f) * (sk.draft ? P.DRAFT : 1) + P.ICE * f + (sk.hand ? P.HAND_DRAG * f : 0);
+    f -= drag * dt;
+    if (f < 0 && !race.started) f = 0;
+
+    sk.vx = f * dir.x + l * nrm.x;
+    sk.vy = f * dir.y + l * nrm.y;
+
+    if (sk.slip > P.FALL_SLIP) fall(race, sk, "slid out");
+
+    sk.x += sk.vx * dt;
+    sk.y += sk.vy * dt;
+    boundaries(race, sk, dt);
+  }
+
+  function fall(race, sk, why) {
+    if (sk.fallen > 0 || sk.finished) return;
+    sk.fallen = P.FALL_TIME;
+    sk.steer = sk.input = 0;
+    race.events.push({ type: "fall", id: sk.id, why });
+  }
+
+  function boundaries(race, sk, dt) {
+    // Crash pads around the rink.
+    const ax = Math.max(Math.abs(sk.x) - (RINK.hx - RINK.r), 0);
+    const ay = Math.max(Math.abs(sk.y) - (RINK.hy - RINK.r), 0);
+    const d = Math.hypot(ax, ay);
+    const lim = RINK.r - 0.5;
+    if (d > lim) {
+      const nx = (ax / d) * Math.sign(sk.x), ny = (ay / d) * Math.sign(sk.y);
+      sk.x -= nx * (d - lim);
+      sk.y -= ny * (d - lim);
+      const vn = sk.vx * nx + sk.vy * ny;
+      if (vn > 0) {
+        if (vn > 5) fall(race, sk, "hit the pads");
+        sk.vx -= nx * vn * 1.3;
+        sk.vy -= ny * vn * 1.3;
+        sk.vx *= 0.7;
+        sk.vy *= 0.7;
+      }
+    }
+    // The block line: clipping a block in a turn costs speed; cutting the
+    // infield is heavily slowed (and pushed back out if you go deep).
+    const id = innerDist(sk.x, sk.y);
+    sk.offLine = id < -0.35;
+    if (inTurn(sk.x) && id < -0.05 && sk.fallen <= 0) {
+      for (const b of race.blocks) {
+        if (Math.hypot(b.x - sk.x, b.y - sk.y) < 0.55 && sk.blockCooldown <= 0) {
+          b.hit = 1;
+          sk.blockCooldown = 0.6;
+          sk.vx *= 0.82;
+          sk.vy *= 0.82;
+          race.events.push({ type: "block", id: sk.id });
+        }
+      }
+    }
+    if (sk.offLine) {
+      const k = Math.max(0, 1 - 2.2 * dt);
+      sk.vx *= k;
+      sk.vy *= k;
+      if (id < -1.2) {
+        // push back toward the line
+        const s = trackS(sk.x, sk.y);
+        const p = pointAt(s, -1.2);
+        sk.x += (p.x - sk.x) * 0.2;
+        sk.y += (p.y - sk.y) * 0.2;
+      }
+    }
+  }
+
+  function collisions(race) {
+    const sks = race.skaters;
+    const r2 = P.RADIUS * 2;
+    for (let i = 0; i < sks.length; i++)
+      for (let j = i + 1; j < sks.length; j++) {
+        const a = sks[i], b = sks[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= r2 || d === 0) continue;
+        const nx = dx / d, ny = dy / d;
+        const push = (r2 - d) / 2;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+        const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (vn >= 0) continue;
+        const j2 = -vn * 0.6;
+        a.vx -= nx * j2; a.vy -= ny * j2;
+        b.vx += nx * j2; b.vy += ny * j2;
+        if (-vn > 4.2) {
+          fall(race, a, "collision");
+          fall(race, b, "collision");
+        } else if (-vn > 1.5) race.events.push({ type: "bump", ids: [a.id, b.id] });
+      }
+  }
+
+  function progress(race, sk) {
+    const s = trackS(sk.x, sk.y);
+    let ds = s - sk.s;
+    if (ds < -L / 2) ds += L;
+    if (ds > L / 2) ds -= L;
+    sk.s = s;
+    sk.dist += ds;
+    if (!sk.finished && sk.dist >= race.laps * L) {
+      sk.finished = true;
+      sk.finishTime = race.t;
+      sk.place = ++race.finishedCount;
+      race.events.push({ type: "finish", id: sk.id, place: sk.place });
+    }
+  }
+
+  // ---------- AI ----------
+  function aiProfile(level, i) {
+    const skill = { easy: 0.86, medium: 0.93, hard: 0.985 }[level] || 0.93;
+    return {
+      skill,
+      baseLane: 0.7 + (i % 3) * 0.55,
+      lane: 1,
+      cadence: 0.42 - skill * 0.12 + Math.random() * 0.03,
+      jitter: Math.random() * 10,
+      passTimer: 0,
+    };
+  }
+
+  function aiControl(race, sk, dt) {
+    const ai = sk.ai;
+    if (sk.fallen > 0 || sk.finished) {
+      sk.input = 0;
+      if (sk.finished && sk.fallen <= 0) sk.input = 0.15;
+      return;
+    }
+    const sp = Math.hypot(sk.vx, sk.vy);
+
+    // Lane choice: settle on a preferred line; swing out to pass someone slower ahead.
+    ai.passTimer = Math.max(0, ai.passTimer - dt);
+    for (const o of race.skaters) {
+      if (o === sk) continue;
+      const gap = o.dist - sk.dist;
+      const theirLane = innerDist(o.x, o.y);
+      if (gap > 0.3 && gap < 3.2 && Math.abs(theirLane - ai.lane) < 1.0) {
+        const theirSp = Math.hypot(o.vx, o.vy);
+        if (sp > theirSp - 0.3 || o.fallen > 0) ai.passTimer = 1.6;
+      }
+    }
+    const wobble = Math.sin(race.t * 0.7 + ai.jitter) * 0.25;
+    const want = ai.passTimer > 0 ? ai.baseLane + 1.6 : ai.baseLane + wobble;
+    ai.lane += clamp(want - ai.lane, -1.2 * dt, 1.2 * dt);
+
+    // Pure pursuit toward a point ahead on our line.
+    const look = 3.5 + sp * 0.35;
+    const tgt = pointAt(sk.s + look, ai.lane);
+    const dx = tgt.x - sk.x, dy = tgt.y - sk.y;
+    const dist = Math.hypot(dx, dy);
+    const alpha = wrap(Math.atan2(dy, dx) - sk.h);
+    const k = (2 * Math.sin(alpha)) / Math.max(dist, 0.1);
+    sk.input = clamp(k / P.KMAX, -1, 1);
+
+    // Speed: don't carry more into the turn than the grip can hold.
+    const ahead = pointAt(sk.s + 6 + sp * 0.5, ai.lane);
+    let vlim = 99;
+    if (ahead.turn || inTurn(sk.x)) {
+      const rr = R + ai.lane;
+      vlim = Math.sqrt((P.GRIP + P.HAND_GRIP * 0.8) * rr) * ai.skill;
+    }
+    const finalLap = sk.dist > (race.laps - 1) * L;
+    const cad = ai.cadence * (finalLap ? 0.85 : 1);
+    if (sp < vlim - 0.2 && race.t - sk.lastStroke >= cad) stroke(race, sk);
+  }
+
+  // One fixed physics step for the whole race.
+  function step(race, dt) {
+    if (race.started) race.t += dt;
+    for (const sk of race.skaters) if (sk.ai && race.started) aiControl(race, sk, dt);
+    for (const sk of race.skaters) physics(race, sk, dt);
+    collisions(race);
+    if (race.started) for (const sk of race.skaters) progress(race, sk);
+    for (const b of race.blocks) b.hit = Math.max(0, b.hit - dt * 1.5);
+  }
+
+  // Race order: finished first (by place), then by distance covered.
+  function standings(race) {
+    return [...race.skaters].sort((a, b) => {
+      if (a.finished && b.finished) return a.place - b.place;
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return b.dist - a.dist;
+    });
+  }
+
+  const api = {
+    P, Lh, R, L, RINK, START_S,
+    trackS, innerDist, pointAt, inTurn, wrap, clamp,
+    createRace, stroke, step, standings,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Sim = api;
+})(typeof self !== "undefined" ? self : this);
