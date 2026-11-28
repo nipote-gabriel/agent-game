@@ -29,6 +29,7 @@
   // ?demo: your skater drives itself (for testing / showing off).
   const DEMO = new URLSearchParams(location.search).has("demo");
   let state = "menu"; // menu | countdown | race | done
+  let paused = false;
   let countdown = 0;
   let cam = { x: 0, y: 0, h: 0 };
   let particles = [];
@@ -195,7 +196,7 @@
   document.addEventListener("dblclick", (e) => e.preventDefault());
 
   function legPush(leg) {
-    if (!race || !me || me.ai) return;
+    if (!race || !me || me.ai || paused) return;
     if (state === "countdown") return; // false starts just don't count
     const q = Sim.stroke(race, me, leg);
     if (q === 0) return;
@@ -338,6 +339,7 @@
     $("resTitle").textContent = place === 1 ? "🥇 Gold!" : place === 2 ? "🥈 Silver" : place === 3 ? "🥉 Bronze" : "4th place";
     $("resSub").textContent = `${settings.laps * 108 > 1000 ? "1500" : settings.laps * 108 > 500 ? "1000" : "500"} m · ${fmt(me.finishTime)}`;
     setTimeout(() => {
+      if (state !== "done") return; // quit or restarted meanwhile
       $("results").hidden = false;
       $("controls").hidden = true;
     }, 400);
@@ -349,15 +351,68 @@
     startRace();
   };
   $("againBtn").onclick = startRace;
-  $("menuBtn").onclick = () => {
+  function toMenu() {
     state = "menu";
+    paused = false;
+    $("pause").hidden = true;
     $("results").hidden = true;
+    $("countdown").hidden = true;
     $("hud").hidden = true;
     mini.hidden = true;
     $("controls").hidden = true;
     $("menu").hidden = false;
-  };
-  for (const segId of ["distSeg", "aiSeg", "sensSeg"]) {
+    syncSegs();
+  }
+  $("menuBtn").onclick = toMenu;
+
+  // ---------- Pause ----------
+  function pause() {
+    if (!race || paused || (state !== "race" && state !== "countdown")) return;
+    paused = true;
+    input.keyIn = input.keyOut = false;
+    $("pauseRecenterBtn").hidden = !tilt.ok;
+    syncSegs();
+    $("pause").hidden = false;
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    acc = 0;
+    $("pause").hidden = true;
+  }
+  $("pauseBtn").addEventListener("click", pause);
+  $("resumeBtn").addEventListener("click", resume);
+  $("pauseRecenterBtn").addEventListener("click", () => {
+    recenter();
+    say("Tilt recentered", "#2ec4ff", 0.8);
+    resume();
+  });
+  $("restartBtn").addEventListener("click", () => {
+    paused = false;
+    $("pause").hidden = true;
+    startRace();
+  });
+  $("quitBtn").addEventListener("click", toMenu);
+  // Pause automatically if you switch apps or lock the phone mid-race.
+  document.addEventListener("visibilitychange", () => document.hidden && pause());
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "Escape" && e.code !== "KeyP") return;
+    paused ? resume() : pause();
+  });
+
+  // Highlight the saved choice in every option group (menu and pause screen).
+  function syncSegs() {
+    for (const seg of document.querySelectorAll(".seg")) {
+      for (const x of seg.children) {
+        const on =
+          (x.dataset.laps && +x.dataset.laps === settings.laps) ||
+          (x.dataset.ai && x.dataset.ai === settings.ai) ||
+          (x.dataset.sens && x.dataset.sens === settings.sens);
+        x.classList.toggle("on", Boolean(on));
+      }
+    }
+  }
+  for (const segId of ["distSeg", "aiSeg", "sensSeg", "pauseSensSeg"]) {
     const seg = $(segId);
     // show saved choices
     for (const x of seg.children) {
@@ -375,6 +430,7 @@
       if (b.dataset.ai) settings.ai = b.dataset.ai;
       if (b.dataset.sens) settings.sens = b.dataset.sens;
       saveSettings();
+      syncSegs();
     });
   }
 
@@ -394,7 +450,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (race && state !== "menu") {
+    if (race && state !== "menu" && !paused) {
       if (state === "countdown") {
         countdown -= dt;
         const n = Math.ceil(countdown - 0.6);

@@ -19,6 +19,9 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 - **Draft** behind other skaters, then pass on the outside or dive inside in a turn.
 - Clipping a block or cutting the infield slows you down.
 
+- **Pause** (⏸, top left, or Esc / P on a keyboard) to change steering sensitivity, recenter tilt,
+  restart or quit. The race also pauses itself if you switch apps or lock the phone.
+
 Distances: 500 m (4 laps), 1000 m (9 laps), 1500 m (14 laps). Rivals: easy, medium or hard.
 
 ## Files

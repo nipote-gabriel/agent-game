@@ -20,6 +20,7 @@
   <!-- HUD -->
   <div id="hud" hidden>
     <div class="hud-row">
+      <button id="pauseBtn" class="pause-btn" aria-label="Pause">⏸</button>
       <div class="stat"><span class="k">Lap</span><span id="lap" class="v">1/4</span></div>
       <div class="stat"><span class="k">Place</span><span id="place" class="v">1st</span></div>
       <div class="stat"><span class="k">km/h</span><span id="speed" class="v">0</span></div>
@@ -101,6 +102,25 @@
         </ul>
         <p class="keys">Keyboard: ← / A lean in · → / D go wide · F = left leg, J = right leg</p>
       </details>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="pause" class="overlay" hidden>
+    <div class="panel">
+      <h1>Paused</h1>
+      <button id="resumeBtn" class="big">Resume</button>
+      <div class="opt">
+        <span class="opt-label">Steering sensitivity</span>
+        <div class="seg" id="pauseSensSeg">
+          <button data-sens="low">Low<small>gentle</small></button>
+          <button data-sens="medium">Medium</button>
+          <button data-sens="high">High<small>twitchy</small></button>
+        </div>
+      </div>
+      <button id="pauseRecenterBtn" class="ghost">Recenter tilt</button>
+      <button id="restartBtn" class="ghost">Restart race</button>
+      <button id="quitBtn" class="ghost">Quit to menu</button>
     </div>
   </section>
 
