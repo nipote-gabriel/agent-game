@@ -81,6 +81,13 @@
         </div>
       </div>
       <div class="opt">
+        <span class="opt-label">Steering</span>
+        <div class="seg" id="steerSeg">
+          <button data-steer="tilt" class="on">Tilt<small>turn the phone</small></button>
+          <button data-steer="touch">Touch<small>drag pad</small></button>
+        </div>
+      </div>
+      <div class="opt">
         <span class="opt-label">Steering sensitivity</span>
         <div class="seg" id="sensSeg">
           <button data-sens="dull">Dull<small>slowest</small></button>
@@ -94,7 +101,7 @@
         <summary>How to skate</summary>
         <ul>
           <li><b>Tap LEFT and RIGHT</b>, alternating, to skate. More taps = more speed. The same leg twice in a row is a weak push; the glowing button is your next leg.</li>
-          <li><b>Steer by tilting your phone</b> like a steering wheel: tilt left to lean into the turn, right to go wide. Hold it how you like when the race starts; that's "straight". Tap <b>Recenter</b> anytime. Too twitchy? Set <b>Steering sensitivity</b> to Low or Dull.</li>
+          <li><b>Steer by turning your phone</b> like a steering wheel (hold it upright or tilted back, either works): turn left to lean into the turn, right to go wide. Prefer not to tilt? Choose <b>Touch</b> steering and drag the pad instead. Hold it how you like when the race starts; that's "straight". Tap <b>Recenter</b> anytime. Too twitchy? Set <b>Steering sensitivity</b> to Low or Dull.</li>
           <li>The <b>grip bar</b> shows how hard your blades are working. Past the line you start to <b>slide</b>, which scrubs speed. Slide too far and you fall.</li>
           <li>In hard turns you'll put a <b>hand down</b> for extra grip, at a small cost in speed.</li>
           <li>Tight to the blocks is the shortest way round, but you can't carry full speed there. Ease off tapping before the turn, or swing wide.</li>
@@ -111,6 +118,13 @@
     <div class="panel">
       <h1>Paused</h1>
       <button id="resumeBtn" class="big">Resume</button>
+      <div class="opt">
+        <span class="opt-label">Steering</span>
+        <div class="seg" id="pauseSteerSeg">
+          <button data-steer="tilt">Tilt<small>turn the phone</small></button>
+          <button data-steer="touch">Touch<small>drag pad</small></button>
+        </div>
+      </div>
       <div class="opt">
         <span class="opt-label">Steering sensitivity</span>
         <div class="seg" id="pauseSensSeg">

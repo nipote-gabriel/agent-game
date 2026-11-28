@@ -7,7 +7,9 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 
 - **Tap LEFT and RIGHT**, alternating, to skate. More taps = more speed (each push helps a little less
   near top speed). The same leg twice in a row is a weak push; the next leg glows.
-- **Steer by tilting the phone** like a steering wheel: tilt left to lean into the turn, right to go wide.
+- **Steer by turning the phone** like a steering wheel: turn left to lean into the turn, right to go wide.
+  The wheel angle is read from the direction of gravity across the screen, so it feels the same whether
+  you hold the phone upright or tilted back. Prefer not to tilt? Pick **Touch** steering (drag pad).
   However you hold the phone when the race starts counts as straight; **Recenter** resets it. On iPhone,
   Safari asks for motion access when you tap Race. Without tilt (computer, or access refused) a drag pad
   appears instead.

@@ -17,7 +17,7 @@
 
   let race = null;
   let me = null;
-  let settings = { laps: 4, ai: "medium", sens: "low" };
+  let settings = { laps: 4, ai: "medium", sens: "low", steer: "tilt" };
   try {
     Object.assign(settings, JSON.parse(localStorage.getItem("st-settings")) || {});
   } catch {}
@@ -210,8 +210,12 @@
   }
 
   // ---------- Tilt steering ----------
-  // Turn the phone like a steering wheel: tilt left to lean in, right to go wide.
-  const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0 };
+  // Turn the phone like a steering wheel: turn left to lean in, right to go wide.
+  // We measure the wheel angle from the direction of gravity across the screen,
+  // which reads the same however far back you hold the phone (the raw left/right
+  // "gamma" reading doesn't: it's sluggish when the phone is flat-ish and wildly
+  // exaggerated when it's upright).
+  const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0, flat: false, has: false };
   // Steering sensitivity, like mouse speed. range: degrees of tilt for full lean;
   // smooth: how quickly the lean follows your input (lower = gentler);
   // pad / key: drag-pad strength and how fast held keys build up the lean.
@@ -222,16 +226,23 @@
     high: { range: 24, smooth: 7, pad: 0.9, key: 2.8 },
   };
   const sens = () => SENS[settings.sens] || SENS.low;
-  function rollFrom(e) {
-    const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
-    if (a === 90) return e.beta;
-    if (a === -90 || a === 270) return -e.beta;
-    if (a === 180) return -e.gamma;
-    return e.gamma;
-  }
+  const D2R = Math.PI / 180;
+  const wrapDeg = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
   function onOrient(e) {
     if (e.gamma == null || e.beta == null) return;
-    tilt.roll = rollFrom(e);
+    // Gravity across the screen, in device axes (x right, y up the screen).
+    const b = e.beta * D2R, g = e.gamma * D2R;
+    const gx = -Math.cos(b) * Math.sin(g), gy = Math.sin(b);
+    // Lying (nearly) flat: there's no wheel angle to read, so hold the last one.
+    tilt.flat = Math.hypot(gx, gy) < 0.3;
+    if (tilt.flat) return;
+    const angle = Math.atan2(gx, gy) / D2R; // positive = turned left (counterclockwise)
+    if (!tilt.has) {
+      tilt.has = true;
+      tilt.roll = angle;
+    }
+    // Light smoothing to take the edge off hand shake and tap jolts.
+    tilt.roll = wrapDeg(tilt.roll + wrapDeg(angle - tilt.roll) * 0.35);
     if (!tilt.ok) {
       tilt.ok = true;
       recenter();
@@ -254,12 +265,13 @@
     }
   }
   function recenter() {
-    tilt.zero = Sim.clamp(tilt.roll, -40, 40);
+    tilt.zero = tilt.roll;
   }
   $("recenterBtn").addEventListener("click", recenter);
+  const useTilt = () => tilt.ok && settings.steer !== "touch";
   function showSteering() {
-    $("tiltBox").hidden = !tilt.ok;
-    pad.hidden = tilt.ok;
+    $("tiltBox").hidden = !useTilt();
+    pad.hidden = useTilt();
   }
 
   function updatePlayerInput(dt) {
@@ -269,14 +281,14 @@
     const rate = target === 0 ? 4 : S.key;
     input.keySteer += Sim.clamp(target - input.keySteer, -rate * dt, rate * dt);
     // Tilt: small dead zone around center, then linear up to full lean.
-    let d = tilt.roll - tilt.zero;
+    let d = wrapDeg(tilt.roll - tilt.zero);
     d = Math.abs(d) < 2 ? 0 : d - Math.sign(d) * 2;
-    const tiltSteer = Sim.clamp(-d / S.range, -1, 1);
+    const tiltSteer = Sim.clamp(d / S.range, -1, 1);
 
     let raw = 0;
     if (input.padActive) raw = input.padSteer * S.pad;
     else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) raw = input.keySteer;
-    else if (tilt.ok) raw = tiltSteer;
+    else if (useTilt()) raw = tiltSteer;
     input.raw = raw;
     // Sensitivity also sets how quickly the skater responds.
     input.smoothed = (input.smoothed || 0) + (raw - (input.smoothed || 0)) * Math.min(1, dt * S.smooth);
@@ -284,7 +296,7 @@
   }
   function updateSteerUi() {
     if (!me) return;
-    if (tilt.ok) {
+    if (useTilt()) {
       const track = $("tiltDot").parentElement;
       $("tiltDot").style.transform = `translateX(${-(input.raw || 0) * (track.clientWidth / 2 - 11)}px)`;
     } else {
@@ -371,7 +383,7 @@
     if (!race || paused || (state !== "race" && state !== "countdown")) return;
     paused = true;
     input.keyIn = input.keyOut = false;
-    $("pauseRecenterBtn").hidden = !tilt.ok;
+    $("pauseRecenterBtn").hidden = !useTilt();
     syncSegs();
     $("pause").hidden = false;
   }
@@ -408,21 +420,14 @@
         const on =
           (x.dataset.laps && +x.dataset.laps === settings.laps) ||
           (x.dataset.ai && x.dataset.ai === settings.ai) ||
-          (x.dataset.sens && x.dataset.sens === settings.sens);
+          (x.dataset.sens && x.dataset.sens === settings.sens) ||
+          (x.dataset.steer && x.dataset.steer === settings.steer);
         x.classList.toggle("on", Boolean(on));
       }
     }
   }
-  for (const segId of ["distSeg", "aiSeg", "sensSeg", "pauseSensSeg"]) {
+  for (const segId of ["distSeg", "aiSeg", "sensSeg", "pauseSensSeg", "steerSeg", "pauseSteerSeg"]) {
     const seg = $(segId);
-    // show saved choices
-    for (const x of seg.children) {
-      const on =
-        (x.dataset.laps && +x.dataset.laps === settings.laps) ||
-        (x.dataset.ai && x.dataset.ai === settings.ai) ||
-        (x.dataset.sens && x.dataset.sens === settings.sens);
-      x.classList.toggle("on", Boolean(on));
-    }
     seg.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -430,10 +435,13 @@
       if (b.dataset.laps) settings.laps = +b.dataset.laps;
       if (b.dataset.ai) settings.ai = b.dataset.ai;
       if (b.dataset.sens) settings.sens = b.dataset.sens;
+      if (b.dataset.steer) settings.steer = b.dataset.steer;
       saveSettings();
       syncSegs();
+      showSteering();
     });
   }
+  syncSegs(); // show saved choices
 
   const ordinal = (n) => n + (["th", "st", "nd", "rd"][n] || "th");
   const fmt = (t) => {
@@ -519,6 +527,7 @@
         if (me.slip > 1.2) (text = "SLIDING — ease the lean!"), (color = "#ff4d4f");
         else if (me.slip > 0.5) (text = "Sliding"), (color = "#ffc53d");
         else if (me.offLine) (text = "Off the track line!"), (color = "#ffc53d");
+        else if (useTilt() && tilt.flat) (text = "Hold your phone up to steer"), (color = "#2ec4ff");
         else if (me.hand) (text = "Hand down"), (color = "#2ec4ff");
         else if (me.draft) (text = "Drafting"), (color = "#3ddc84");
         const lapsLeft = race.laps - Math.floor(me.dist / L);
