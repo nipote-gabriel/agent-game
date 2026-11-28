@@ -155,22 +155,26 @@
   pad.addEventListener("pointerup", padUp);
   pad.addEventListener("pointercancel", padUp);
 
-  const pushBtn = $("pushBtn");
-  pushBtn.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    pushBtn.classList.add("down");
-    doPush();
-  });
-  const unpress = () => pushBtn.classList.remove("down");
-  pushBtn.addEventListener("pointerup", unpress);
-  pushBtn.addEventListener("pointercancel", unpress);
-  pushBtn.addEventListener("pointerleave", unpress);
+  // Leg buttons: alternate LEFT and RIGHT to skate.
+  const legBtns = { "-1": $("legL"), "1": $("legR") };
+  for (const btn of Object.values(legBtns)) {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      btn.classList.add("down");
+      legPush(+btn.dataset.leg);
+    });
+    const up = () => btn.classList.remove("down");
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("pointerleave", up);
+  }
 
   window.addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (["ArrowLeft", "KeyA"].includes(e.code)) input.keyIn = true;
     else if (["ArrowRight", "KeyD"].includes(e.code)) input.keyOut = true;
-    else if (["Space", "ArrowUp", "KeyW"].includes(e.code)) doPush();
+    else if (["KeyF", "KeyZ"].includes(e.code)) legPush(-1);
+    else if (["KeyJ", "KeyX"].includes(e.code)) legPush(1);
     else return;
     e.preventDefault();
   });
@@ -182,12 +186,63 @@
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   document.addEventListener("dblclick", (e) => e.preventDefault());
 
-  function doPush() {
-    if (!race || !me) return;
+  function legPush(leg) {
+    if (!race || !me || me.ai) return;
     if (state === "countdown") return; // false starts just don't count
-    const q = Sim.stroke(race, me);
-    if (q >= 0.99 && Math.random() < 0.08) say("Good rhythm", "#3ddc84", 0.5);
-    else if (q > 0 && q < 0.4) say("Too fast — find a rhythm", "#ffc53d", 0.6);
+    const q = Sim.stroke(race, me, leg);
+    if (q === 0) return;
+    if (me.sameLeg) {
+      say("Alternate legs!", "#ffc53d", 0.7);
+      const b = legBtns[leg];
+      b.classList.remove("bad");
+      void b.offsetWidth;
+      b.classList.add("bad");
+    } else if (q < 0.4) say("Too fast — find a rhythm", "#ffc53d", 0.6);
+    else if (q >= 0.99 && Math.random() < 0.06) say("Good rhythm", "#3ddc84", 0.5);
+  }
+
+  // ---------- Tilt steering ----------
+  // Turn the phone like a steering wheel: tilt left to lean in, right to go wide.
+  const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0 };
+  const TILT_RANGE = 22; // degrees of tilt for full lean
+  function rollFrom(e) {
+    const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+    if (a === 90) return e.beta;
+    if (a === -90 || a === 270) return -e.beta;
+    if (a === 180) return -e.gamma;
+    return e.gamma;
+  }
+  function onOrient(e) {
+    if (e.gamma == null || e.beta == null) return;
+    tilt.roll = rollFrom(e);
+    if (!tilt.ok) {
+      tilt.ok = true;
+      recenter();
+      showSteering();
+    }
+  }
+  async function enableTilt() {
+    if (tilt.asked) return;
+    tilt.asked = true;
+    const D = window.DeviceOrientationEvent;
+    if (!D) return;
+    // Listen regardless: if no readings ever arrive (no sensor, or permission
+    // refused), tilt just stays off and the drag pad is shown instead.
+    window.addEventListener("deviceorientation", onOrient);
+    try {
+      // iPhone/iPad (and some newer browsers) ask permission, from a tap.
+      if (typeof D.requestPermission === "function") await D.requestPermission();
+    } catch {
+      /* ignore */
+    }
+  }
+  function recenter() {
+    tilt.zero = Sim.clamp(tilt.roll, -40, 40);
+  }
+  $("recenterBtn").addEventListener("click", recenter);
+  function showSteering() {
+    $("tiltBox").hidden = !tilt.ok;
+    pad.hidden = tilt.ok;
   }
 
   function updatePlayerInput(dt) {
@@ -195,8 +250,25 @@
     const target = input.keyIn ? 1 : input.keyOut ? -0.7 : 0;
     const rate = target === 0 ? 4 : 2.6;
     input.keySteer += Sim.clamp(target - input.keySteer, -rate * dt, rate * dt);
-    me.input = input.padActive ? input.padSteer : input.keySteer;
-    knob.style.transform = `translateX(${-me.input * Math.min(110, pad.clientWidth * 0.42)}px)`;
+    // Tilt: small dead zone around center, then linear up to full lean.
+    let d = tilt.roll - tilt.zero;
+    d = Math.abs(d) < 2 ? 0 : d - Math.sign(d) * 2;
+    const tiltTarget = Sim.clamp(-d / TILT_RANGE, -1, 1);
+    tilt.steer += (tiltTarget - tilt.steer) * Math.min(1, dt * 14);
+
+    if (input.padActive) me.input = input.padSteer;
+    else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) me.input = input.keySteer;
+    else if (tilt.ok) me.input = tilt.steer;
+    else me.input = 0;
+  }
+  function updateSteerUi() {
+    if (!me) return;
+    if (tilt.ok) {
+      const track = $("tiltDot").parentElement;
+      $("tiltDot").style.transform = `translateX(${-me.input * (track.clientWidth / 2 - 11)}px)`;
+    } else {
+      knob.style.transform = `translateX(${-me.input * Math.min(110, pad.clientWidth * 0.42)}px)`;
+    }
   }
 
   // ---------- Race flow ----------
@@ -219,6 +291,8 @@
     $("hud").hidden = false;
     $("controls").hidden = false;
     $("countdown").hidden = false;
+    showSteering();
+    if (tilt.ok) recenter(); // however you're holding the phone now = straight
     say("", "#fff", 0);
   }
 
@@ -249,7 +323,11 @@
     }, 900);
   }
 
-  $("raceBtn").onclick = startRace;
+  // Ask for motion access from the tap itself (required on iPhone), then race.
+  $("raceBtn").onclick = () => {
+    enableTilt();
+    startRace();
+  };
   $("againBtn").onclick = startRace;
   $("menuBtn").onclick = () => {
     state = "menu";
@@ -360,12 +438,19 @@
     const el = $("callout");
     setText(el, text);
     if (el.style.color !== color) el.style.color = color;
-    // Push rhythm ring: fills over the ideal gap between pushes.
+    // Leg buttons: the next leg glows, and its ring fills over the ideal gap.
+    const next = me.legsUsed ? -me.strokeLeg : 0;
     const gap = race.t - me.lastStroke;
-    const ring = $("rhythm").firstElementChild;
     const frac = Sim.clamp((gap - 0.15) / 0.2, 0, 1);
-    ring.style.strokeDashoffset = String(289 * (1 - frac));
-    ring.style.stroke = frac >= 1 ? "rgba(61, 220, 132, 0.95)" : "rgba(255, 255, 255, 0.7)";
+    for (const [leg, btn] of Object.entries(legBtns)) {
+      const isNext = next === 0 || +leg === next;
+      btn.classList.toggle("next", isNext);
+      const ring = btn.firstElementChild.firstElementChild;
+      const off = String(isNext && next !== 0 ? 289 * (1 - frac) : 289);
+      if (ring.style.strokeDashoffset !== off) ring.style.strokeDashoffset = off;
+      ring.style.stroke = frac >= 1 ? "rgba(61, 220, 132, 0.95)" : "rgba(255, 255, 255, 0.75)";
+    }
+    updateSteerUi();
   }
   function setText(el, t) {
     t = String(t);
@@ -624,6 +709,9 @@
     }
     mctx.restore();
   }
+
+  // ?debug: expose the race for automated tests.
+  if (new URLSearchParams(location.search).has("debug")) window.__st = { get race() { return race; }, get me() { return me; }, tilt };
 
   requestAnimationFrame(frame);
 })();

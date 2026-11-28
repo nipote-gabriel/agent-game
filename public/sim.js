@@ -92,7 +92,7 @@
       id, name, color, ai,
       x: p.x - 0.6, y: p.y, h: 0, vx: 0, vy: 0,
       steer: 0, input: 0, // current lean and target lean (-1..1)
-      lastStroke: -9, strokeLeg: 1, strokeAnim: 0,
+      lastStroke: -9, strokeLeg: 1, legsUsed: 0, sameLeg: false, strokeAnim: 0,
       fallen: 0, slip: 0, load: 0, hand: false, draft: false,
       blockCooldown: 0, offLine: false,
       s: START_S, dist: 0, finished: false, finishTime: 0, place: 0,
@@ -105,11 +105,16 @@
     return { t: 0, laps, skaters, blocks: blocks(), started: false, finishedCount: 0, events: [] };
   }
 
-  // A push. Quality depends on rhythm: steady pushes ~0.3-0.7s apart are best.
-  function stroke(race, sk) {
+  // A push with one leg: -1 = left, 1 = right. You have to alternate legs, and
+  // the rhythm matters: steady pushes ~0.3-0.7s apart are best. Pushing with the
+  // same leg twice in a row is weak. With no leg given, it alternates for you.
+  function stroke(race, sk, leg) {
     if (!race.started || sk.fallen > 0 || sk.finished) return 0;
+    if (!leg) leg = -sk.strokeLeg;
     const gap = race.t - sk.lastStroke;
-    const q = gap < 0.15 ? 0.1 : gap < 0.28 ? 0.1 + 0.9 * ((gap - 0.15) / 0.13) : gap <= 0.75 ? 1 : 0.9;
+    let q = gap < 0.15 ? 0.1 : gap < 0.28 ? 0.1 + 0.9 * ((gap - 0.15) / 0.13) : gap <= 0.75 ? 1 : 0.9;
+    const sameLeg = sk.legsUsed > 0 && leg === sk.strokeLeg;
+    if (sameLeg) q = Math.min(q, 0.15);
     const dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
     const f = sk.vx * dir.x + sk.vy * dir.y;
     let dv = P.STROKE * q * Math.max(0, 1 - Math.max(f, 0) / P.VMAX);
@@ -117,9 +122,11 @@
     sk.vx += dir.x * dv;
     sk.vy += dir.y * dv;
     sk.lastStroke = race.t;
-    sk.strokeLeg *= -1;
+    sk.strokeLeg = leg;
+    sk.legsUsed = (sk.legsUsed || 0) + 1;
     sk.strokeAnim = 1;
     sk.pushQuality = q;
+    sk.sameLeg = sameLeg;
     return q;
   }
 
@@ -211,7 +218,7 @@
     const ax = Math.max(Math.abs(sk.x) - (RINK.hx - RINK.r), 0);
     const ay = Math.max(Math.abs(sk.y) - (RINK.hy - RINK.r), 0);
     const d = Math.hypot(ax, ay);
-    const lim = RINK.r - 0.5;
+    const lim = RINK.r - 1.0 - P.RADIUS; // stay on the ice, off the 1 m crash pads
     if (d > lim) {
       const nx = (ax / d) * Math.sign(sk.x), ny = (ay / d) * Math.sign(sk.y);
       sk.x -= nx * (d - lim);

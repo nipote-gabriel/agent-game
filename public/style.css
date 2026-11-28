@@ -47,30 +47,53 @@ html, body {
 
 /* Touch controls */
 #controls {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: flex-end;
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px;
   padding: 0 14px calc(var(--safe-bottom) + 14px);
 }
-.pad { flex: 1.35; touch-action: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.tilt {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px;
+  background: rgba(8, 16, 34, 0.6); backdrop-filter: blur(4px);
+}
+.tilt-label { font-size: 0.66rem; color: var(--muted); white-space: nowrap; }
+.tilt-track { position: relative; flex: 1; height: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
+.tilt-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: rgba(255, 255, 255, 0.5); }
+.tilt-dot {
+  position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  background: var(--accent-2); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.recenter {
+  border: 0; border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 0.75rem; font-weight: 700;
+  color: var(--text); background: rgba(255, 255, 255, 0.12); touch-action: manipulation;
+}
+.pad { touch-action: none; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .pad-track {
-  position: relative; height: 96px; border-radius: 22px; background: rgba(8, 16, 34, 0.55);
+  position: relative; height: 64px; border-radius: 18px; background: rgba(8, 16, 34, 0.55);
   border: 2px solid var(--line); backdrop-filter: blur(4px);
 }
 .pad-knob {
-  position: absolute; top: 50%; left: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+  position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
   background: rgba(46, 196, 255, 0.85); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 .pad.active .pad-track { border-color: var(--accent-2); }
 .pad-label { font-size: 0.62rem; letter-spacing: 0.06em; color: var(--muted); text-align: center; }
-.push {
-  position: relative; flex: 1; height: 120px; border-radius: 26px; border: 0; color: #fff;
-  font: inherit; font-weight: 900; font-size: 1.4rem; letter-spacing: 0.1em;
-  background: linear-gradient(160deg, #ff5a76, #d81f43); box-shadow: 0 6px 20px rgba(216, 31, 67, 0.45);
-  touch-action: manipulation;
+.legs { display: flex; gap: 12px; }
+.leg {
+  position: relative; flex: 1; height: 128px; border-radius: 26px; border: 0; color: #fff;
+  font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: linear-gradient(160deg, #3a4a6e, #24314f); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  touch-action: manipulation; transition: background 0.15s, box-shadow 0.15s;
 }
-.push:active, .push.down { transform: scale(0.96); filter: brightness(1.12); }
-.push span { position: relative; z-index: 1; }
-#rhythm { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); }
-#rhythm circle { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 5; stroke-dasharray: 289; stroke-dashoffset: 289; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.leg.next { background: linear-gradient(160deg, #ff5a76, #d81f43); box-shadow: 0 6px 22px rgba(216, 31, 67, 0.5); }
+.leg.down { transform: scale(0.95); filter: brightness(1.15); }
+.leg.bad { animation: shake 0.25s; }
+@keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.leg-name { position: relative; z-index: 1; font-weight: 900; font-size: 1.35rem; letter-spacing: 0.1em; }
+.leg-sub { position: relative; z-index: 1; font-size: 0.72rem; opacity: 0.75; letter-spacing: 0.08em; }
+.leg .ring { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); pointer-events: none; }
+.leg .ring circle {
+  fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 4; stroke-dasharray: 289; stroke-dashoffset: 289;
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+}
 
 /* Countdown */
 .countdown {

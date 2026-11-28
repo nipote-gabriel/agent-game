@@ -5,8 +5,12 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 
 ## How it plays
 
-- **Push** in a steady rhythm for speed (about 3 pushes a second). Mashing is weak.
-- **Lean in** for the turns (drag the pad left, or hold ← / A). Lean less to go wide.
+- **Push** with the **LEFT** and **RIGHT** leg buttons, alternating, in a steady rhythm (about 3 pushes
+  a second). The same leg twice in a row is weak, and so is mashing. The next leg glows.
+- **Steer by tilting the phone** like a steering wheel: tilt left to lean into the turn, right to go wide.
+  However you hold the phone when the race starts counts as straight; **Recenter** resets it. On iPhone,
+  Safari asks for motion access when you tap Race. Without tilt (computer, or access refused) a drag pad
+  appears instead.
 - Your blades have a **grip limit**. Carry too much speed into a tight line and you start to
   **slide** (which scrubs speed); slide too far and you fall. The grip bar shows how close you are.
 - In hard turns you put a **hand down** for extra grip, at a small cost in speed.
@@ -20,6 +24,9 @@ Distances: 500 m (4 laps), 1000 m (9 laps), 1500 m (14 laps). Rivals: easy, medi
 - `public/sim.js`: physics, AI and race rules (no DOM, also runs in Node)
 - `public/game.js`: rendering, touch/keyboard input, camera, HUD and race flow
 - `public/index.html`, `public/style.css`: page and UI
+
+Keyboard: ← / A lean in, → / D go wide, F = left leg, J = right leg.
+`?demo` makes your skater drive itself; `?debug` exposes the race as `window.__st` for tests.
 
 Plain HTML/CSS/JS, no build step. Run locally with any static server, e.g.
 `npx serve public` or `python3 -m http.server -d public`.
