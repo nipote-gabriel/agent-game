@@ -16,6 +16,20 @@
 <body>
   <div id="toast" class="toast" hidden></div>
 
+  <!-- Password gate -->
+  <section id="gate" class="screen" hidden>
+    <header class="hero">
+      <div class="logo">🔒</div>
+      <h1>Agent Game</h1>
+      <p class="muted">Enter the password to play</p>
+    </header>
+    <form id="gateForm" class="stack" autocomplete="off">
+      <input id="gatePw" type="password" placeholder="Password" autocapitalize="off" autocorrect="off"
+             spellcheck="false" enterkeyhint="go" />
+      <button id="gateBtn" class="btn primary big" type="submit">Enter</button>
+    </form>
+  </section>
+
   <!-- Home: create or join -->
   <section id="home" class="screen" hidden>
     <header class="hero">

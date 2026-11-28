@@ -25,6 +25,14 @@ A small multiplayer party game for exactly 3 players.
 - The result screen shows who won and why, the Agent, the phrase, both Citizens' lock-ins and the Agent's
   wrong guesses, with **New Game** (back to the lobby with the same players) and **Home**.
 
+## Password
+
+The site asks for a password before anything else, and the API rejects requests without it.
+The built-in password is set in `lib/auth.js` (capitals and spaces are ignored). Because this
+repo is public, set your own with a `SITE_PASSWORD` environment variable in Vercel
+(Settings → Environment Variables), then redeploy. Players who saved the old password are sent
+back to the password screen.
+
 ## Deploy on Vercel
 
 1. In your Vercel project, connect this GitHub repo (Settings → Git), or import it as a new project.

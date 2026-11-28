@@ -41,7 +41,7 @@ function setHidden(el, hidden) {
 }
 
 function show(view) {
-  for (const v of ["home", "lobby", "game", "over"]) $(v).hidden = v !== view;
+  for (const v of ["gate", "home", "lobby", "game", "over"]) $(v).hidden = v !== view;
 }
 
 function toast(msg, { error = false, ms = 3000 } = {}) {
@@ -66,6 +66,7 @@ function goHome(msg) {
 
 // Handle any server response: { state } | { gone } | { error }.
 function handle(res) {
+  if (res.auth) return lockOut();
   if (res.error) return toast(res.error, { error: true });
   if (res.gone) return goHome(session ? "You're no longer in that lobby." : null);
   if (res.token) {
@@ -82,7 +83,8 @@ async function api(url, opts = {}, ms = 10000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
-    const r = await fetch(url, { ...opts, signal: ctrl.signal, cache: "no-store" });
+    const headers = { ...(opts.headers || {}), "x-site-password": sitePw || "" };
+    const r = await fetch(url, { ...opts, headers, signal: ctrl.signal, cache: "no-store" });
     const text = await r.text();
     try {
       return JSON.parse(text);
@@ -537,9 +539,45 @@ function prefillInvite() {
   $("codeInput").value = code.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
   if (!nameInput.value) nameInput.focus();
 }
-if (session) {
-  poll();
-} else {
-  show("home");
-  prefillInvite();
+// --- Password gate ---
+let sitePw = load("sitePw");
+function lockOut() {
+  sitePw = null;
+  save("sitePw", null);
+  clearTimeout(pollTimer);
+  show("gate");
+  $("gatePw").value = "";
 }
+$("gateForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("gatePw").value;
+  if (!pw.trim()) return $("gatePw").focus();
+  const btn = $("gateBtn");
+  btn.disabled = true;
+  const res = await api("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pw }),
+  });
+  btn.disabled = false;
+  if (!res.ok) {
+    $("gatePw").value = "";
+    return toast(res.error || "Wrong password.", { error: true });
+  }
+  sitePw = pw;
+  save("sitePw", pw);
+  $("gatePw").blur();
+  startApp();
+});
+
+function startApp() {
+  if (session) {
+    poll();
+  } else {
+    show("home");
+    prefillInvite();
+  }
+}
+
+if (sitePw) startApp();
+else show("gate");

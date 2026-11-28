@@ -12,6 +12,7 @@ const routes = {
   "/api/action": require("./api/action"),
   "/api/state": require("./api/state"),
   "/api/health": require("./api/health"),
+  "/api/login": require("./api/login"),
 };
 
 http

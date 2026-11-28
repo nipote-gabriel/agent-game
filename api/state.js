@@ -4,9 +4,11 @@
 // and removes players who stopped checking in.
 const store = require("../lib/store");
 const game = require("../lib/game");
+const { requirePassword } = require("../lib/auth");
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  if (!requirePassword(req, res)) return;
   const code = String(req.query.code || "").toUpperCase();
   const token = String(req.query.token || "");
   try {

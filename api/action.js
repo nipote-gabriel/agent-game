@@ -2,6 +2,7 @@
 // Every change to a lobby goes through here. Returns the caller's view of the lobby.
 const store = require("../lib/store");
 const game = require("../lib/game");
+const { requirePassword } = require("../lib/auth");
 
 const normCode = (c) => String(c || "").trim().toUpperCase();
 
@@ -60,6 +61,7 @@ async function act(body) {
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  if (!requirePassword(req, res)) return;
   const body = (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body) || {};
   try {
     let result;
