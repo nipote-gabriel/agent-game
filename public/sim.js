@@ -24,8 +24,8 @@
     ICE: 0.012, // ice friction
     SKID: 1.7, // speed lost per m/s of sideways slide, per second
     FALL_SLIP: 3.4, // sliding faster than this sideways = fall
-    STROKE: 1.75, // speed added by a perfect push (at low speed)
-    VMAX: 17.5, // pushes stop helping near this speed
+    STROKE: 0.85, // speed added by one push (at low speed)
+    VMAX: 20, // pushes help less and less as you approach this speed
     DRAFT: 0.6, // drag multiplier when tucked in behind someone
     RADIUS: 0.42, // skater body radius for bumps
     FALL_TIME: 1.2,
@@ -105,16 +105,14 @@
     return { t: 0, laps, skaters, blocks: blocks(), started: false, finishedCount: 0, events: [] };
   }
 
-  // A push with one leg: -1 = left, 1 = right. You have to alternate legs, and
-  // the rhythm matters: steady pushes ~0.3-0.7s apart are best. Pushing with the
-  // same leg twice in a row is weak. With no leg given, it alternates for you.
+  // A push with one leg: -1 = left, 1 = right. More pushes = more speed (each
+  // one helps less as you near top speed). You have to alternate legs: the same
+  // leg twice in a row is a weak push. With no leg given, it alternates for you.
   function stroke(race, sk, leg) {
     if (!race.started || sk.fallen > 0 || sk.finished) return 0;
     if (!leg) leg = -sk.strokeLeg;
-    const gap = race.t - sk.lastStroke;
-    let q = gap < 0.14 ? 0.1 : gap < 0.25 ? 0.1 + 0.9 * ((gap - 0.14) / 0.11) : gap <= 0.9 ? 1 : 0.92;
     const sameLeg = sk.legsUsed > 0 && leg === sk.strokeLeg;
-    if (sameLeg) q = Math.min(q, 0.2);
+    const q = sameLeg ? 0.2 : 1;
     const dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
     const f = sk.vx * dir.x + sk.vy * dir.y;
     let dv = P.STROKE * q * Math.max(0, 1 - Math.max(f, 0) / P.VMAX);
@@ -308,7 +306,7 @@
       skill,
       baseLane: 0.7 + (i % 3) * 0.55,
       lane: 1,
-      cadence: 0.3 + (1 - skill) * 0.6 + Math.random() * 0.02,
+      cadence: { easy: 0.27, medium: 0.2, hard: 0.155 }[level] * (1 + Math.random() * 0.06), // seconds between pushes
       jitter: Math.random() * 10,
       passTimer: 0,
     };
@@ -359,30 +357,6 @@
     if (sp < vlim - 0.2 && race.t - sk.lastStroke >= cad) stroke(race, sk);
   }
 
-  // Steering assist for players. With no input it drifts you onto a good racing
-  // line close to the blocks. Input moves you off that line: positive toward the
-  // blocks (stopping just outside them), negative wider (e.g. to pass); let go
-  // and you drift back. You still have to manage speed: a tight line at full
-  // speed will slide. Returns the lean to apply.
-  const ASSIST_MIN_LANE = 0.5, ASSIST_MAX_LANE = 6.5, RACING_LINE = 1.0;
-  function assistSteer(sk, player, dt = 1 / 120) {
-    if (sk.fallen > 0) {
-      sk.assistLane = null;
-      return 0;
-    }
-    const sp = Math.hypot(sk.vx, sk.vy);
-    const lane = clamp(innerDist(sk.x, sk.y), ASSIST_MIN_LANE, ASSIST_MAX_LANE);
-    if (sk.assistLane == null) sk.assistLane = lane;
-    sk.assistLane += clamp(RACING_LINE - sk.assistLane, -1.4 * dt, 1.4 * dt);
-    // Tilt moves you off the line; while tilting, the line follows where you are.
-    if (Math.abs(player) > 0.15) sk.assistLane += clamp(lane - sk.assistLane, -3 * dt, 3 * dt);
-    const target = clamp(sk.assistLane - player * 2.2, ASSIST_MIN_LANE, ASSIST_MAX_LANE);
-    const tgt = pointAt(trackS(sk.x, sk.y) + 3 + sp * 0.3, target);
-    const dx = tgt.x - sk.x, dy = tgt.y - sk.y;
-    const alpha = wrap(Math.atan2(dy, dx) - sk.h);
-    return clamp((2 * Math.sin(alpha)) / Math.max(Math.hypot(dx, dy), 0.1) / P.KMAX, -1, 1);
-  }
-
   // One fixed physics step for the whole race.
   function step(race, dt) {
     if (race.started) race.t += dt;
@@ -405,7 +379,7 @@
   const api = {
     P, Lh, R, L, RINK, START_S,
     trackS, innerDist, pointAt, inTurn, wrap, clamp,
-    createRace, stroke, step, standings, assistSteer,
+    createRace, stroke, step, standings,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sim = api;

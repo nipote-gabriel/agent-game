@@ -89,11 +89,6 @@ html, body {
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .leg-name { position: relative; z-index: 1; font-weight: 900; font-size: 1.35rem; letter-spacing: 0.1em; }
 .leg-sub { position: relative; z-index: 1; font-size: 0.72rem; opacity: 0.75; letter-spacing: 0.08em; }
-.leg .ring { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); pointer-events: none; }
-.leg .ring circle {
-  fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 4; stroke-dasharray: 289; stroke-dashoffset: 289;
-  transform: rotate(-90deg); transform-origin: 50% 50%;
-}
 
 /* Countdown */
 .countdown {

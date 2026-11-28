@@ -5,14 +5,14 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 
 ## How it plays
 
-- **Push** with the **LEFT** and **RIGHT** leg buttons, alternating, in a steady rhythm (about 3 pushes
-  a second). The same leg twice in a row is weak, and so is mashing. The next leg glows.
-- **Steer by tilting the phone** like a steering wheel. With **Assist** (default), holding it straight
-  skates a good racing line round the turns; tilt left to move in toward the blocks, right to go wide
-  (e.g. to pass), and let go to drift back. With **Manual**, you lean into every turn yourself.
+- **Tap LEFT and RIGHT**, alternating, to skate. More taps = more speed (each push helps a little less
+  near top speed). The same leg twice in a row is a weak push; the next leg glows.
+- **Steer by tilting the phone** like a steering wheel: tilt left to lean into the turn, right to go wide.
   However you hold the phone when the race starts counts as straight; **Recenter** resets it. On iPhone,
   Safari asks for motion access when you tap Race. Without tilt (computer, or access refused) a drag pad
   appears instead.
+- **Steering sensitivity** (Low / Medium / High, in the menu) works like mouse speed: Low needs more tilt
+  for the same lean and responds more gently.
 - Your blades have a **grip limit**. Carry too much speed into a tight line and you start to
   **slide** (which scrubs speed); slide too far and you fall. The grip bar shows how close you are.
 - In hard turns you put a **hand down** for extra grip, at a small cost in speed.

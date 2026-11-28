@@ -17,7 +17,7 @@
 
   let race = null;
   let me = null;
-  let settings = { laps: 4, ai: "medium", assist: true };
+  let settings = { laps: 4, ai: "medium", sens: "medium" };
   try {
     Object.assign(settings, JSON.parse(localStorage.getItem("st-settings")) || {});
   } catch {}
@@ -205,14 +205,21 @@
       b.classList.remove("bad");
       void b.offsetWidth;
       b.classList.add("bad");
-    } else if (q < 0.4) say("Too fast — find a rhythm", "#ffc53d", 0.6);
-    else if (q >= 0.99 && Math.random() < 0.06) say("Good rhythm", "#3ddc84", 0.5);
+    }
   }
 
   // ---------- Tilt steering ----------
   // Turn the phone like a steering wheel: tilt left to lean in, right to go wide.
   const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0 };
-  const TILT_RANGE = 25; // degrees of tilt for full lean
+  // Steering sensitivity, like mouse speed. range: degrees of tilt for full lean;
+  // smooth: how quickly the lean follows your input (lower = gentler);
+  // pad / key: drag-pad strength and how fast held keys build up the lean.
+  const SENS = {
+    low: { range: 40, smooth: 4, pad: 0.6, key: 1.4 },
+    medium: { range: 28, smooth: 8, pad: 0.8, key: 2.4 },
+    high: { range: 18, smooth: 14, pad: 1.0, key: 3.6 },
+  };
+  const sens = () => SENS[settings.sens] || SENS.medium;
   function rollFrom(e) {
     const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
     if (a === 90) return e.beta;
@@ -254,23 +261,24 @@
   }
 
   function updatePlayerInput(dt) {
+    const S = sens();
     // Keys ramp so you can feather the lean by how long you hold.
     const target = input.keyIn ? 1 : input.keyOut ? -0.7 : 0;
-    const rate = target === 0 ? 4 : 2.6;
+    const rate = target === 0 ? 4 : S.key;
     input.keySteer += Sim.clamp(target - input.keySteer, -rate * dt, rate * dt);
     // Tilt: small dead zone around center, then linear up to full lean.
     let d = tilt.roll - tilt.zero;
-    d = Math.abs(d) < 3 ? 0 : d - Math.sign(d) * 3;
-    const tiltTarget = Sim.clamp(-d / TILT_RANGE, -1, 1);
-    tilt.steer += (tiltTarget - tilt.steer) * Math.min(1, dt * 14);
+    d = Math.abs(d) < 2 ? 0 : d - Math.sign(d) * 2;
+    const tiltSteer = Sim.clamp(-d / S.range, -1, 1);
 
     let raw = 0;
-    if (input.padActive) raw = input.padSteer;
+    if (input.padActive) raw = input.padSteer * S.pad;
     else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) raw = input.keySteer;
-    else if (tilt.ok) raw = tilt.steer;
+    else if (tilt.ok) raw = tiltSteer;
     input.raw = raw;
-    // Assist: you choose your line, the skater handles the curve.
-    me.input = settings.assist ? Sim.assistSteer(me, raw, dt) : raw;
+    // Sensitivity also sets how quickly the skater responds.
+    input.smoothed = (input.smoothed || 0) + (raw - (input.smoothed || 0)) * Math.min(1, dt * S.smooth);
+    me.input = input.smoothed;
   }
   function updateSteerUi() {
     if (!me) return;
@@ -349,14 +357,14 @@
     $("controls").hidden = true;
     $("menu").hidden = false;
   };
-  for (const segId of ["distSeg", "aiSeg", "assistSeg"]) {
+  for (const segId of ["distSeg", "aiSeg", "sensSeg"]) {
     const seg = $(segId);
     // show saved choices
     for (const x of seg.children) {
       const on =
         (x.dataset.laps && +x.dataset.laps === settings.laps) ||
         (x.dataset.ai && x.dataset.ai === settings.ai) ||
-        (x.dataset.assist && (x.dataset.assist === "on") === settings.assist);
+        (x.dataset.sens && x.dataset.sens === settings.sens);
       x.classList.toggle("on", Boolean(on));
     }
     seg.addEventListener("click", (e) => {
@@ -365,7 +373,7 @@
       for (const x of seg.children) x.classList.toggle("on", x === b);
       if (b.dataset.laps) settings.laps = +b.dataset.laps;
       if (b.dataset.ai) settings.ai = b.dataset.ai;
-      if (b.dataset.assist) settings.assist = b.dataset.assist === "on";
+      if (b.dataset.sens) settings.sens = b.dataset.sens;
       saveSettings();
     });
   }
@@ -463,18 +471,9 @@
     const el = $("callout");
     setText(el, text);
     if (el.style.color !== color) el.style.color = color;
-    // Leg buttons: the next leg glows, and its ring fills over the ideal gap.
+    // Leg buttons: the next leg glows.
     const next = me.legsUsed ? -me.strokeLeg : 0;
-    const gap = race.t - me.lastStroke;
-    const frac = Sim.clamp((gap - 0.15) / 0.2, 0, 1);
-    for (const [leg, btn] of Object.entries(legBtns)) {
-      const isNext = next === 0 || +leg === next;
-      btn.classList.toggle("next", isNext);
-      const ring = btn.firstElementChild.firstElementChild;
-      const off = String(isNext && next !== 0 ? 289 * (1 - frac) : 289);
-      if (ring.style.strokeDashoffset !== off) ring.style.strokeDashoffset = off;
-      ring.style.stroke = frac >= 1 ? "rgba(61, 220, 132, 0.95)" : "rgba(255, 255, 255, 0.75)";
-    }
+    for (const [leg, btn] of Object.entries(legBtns)) btn.classList.toggle("next", next === 0 || +leg === next);
     updateSteerUi();
   }
   function setText(el, t) {
