@@ -17,7 +17,15 @@
 
   let race = null;
   let me = null;
-  let settings = { laps: 4, ai: "medium" };
+  let settings = { laps: 4, ai: "medium", assist: true };
+  try {
+    Object.assign(settings, JSON.parse(localStorage.getItem("st-settings")) || {});
+  } catch {}
+  const saveSettings = () => {
+    try {
+      localStorage.setItem("st-settings", JSON.stringify(settings));
+    } catch {}
+  };
   // ?demo: your skater drives itself (for testing / showing off).
   const DEMO = new URLSearchParams(location.search).has("demo");
   let state = "menu"; // menu | countdown | race | done
@@ -204,7 +212,7 @@
   // ---------- Tilt steering ----------
   // Turn the phone like a steering wheel: tilt left to lean in, right to go wide.
   const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0 };
-  const TILT_RANGE = 22; // degrees of tilt for full lean
+  const TILT_RANGE = 25; // degrees of tilt for full lean
   function rollFrom(e) {
     const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
     if (a === 90) return e.beta;
@@ -252,22 +260,25 @@
     input.keySteer += Sim.clamp(target - input.keySteer, -rate * dt, rate * dt);
     // Tilt: small dead zone around center, then linear up to full lean.
     let d = tilt.roll - tilt.zero;
-    d = Math.abs(d) < 2 ? 0 : d - Math.sign(d) * 2;
+    d = Math.abs(d) < 3 ? 0 : d - Math.sign(d) * 3;
     const tiltTarget = Sim.clamp(-d / TILT_RANGE, -1, 1);
     tilt.steer += (tiltTarget - tilt.steer) * Math.min(1, dt * 14);
 
-    if (input.padActive) me.input = input.padSteer;
-    else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) me.input = input.keySteer;
-    else if (tilt.ok) me.input = tilt.steer;
-    else me.input = 0;
+    let raw = 0;
+    if (input.padActive) raw = input.padSteer;
+    else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) raw = input.keySteer;
+    else if (tilt.ok) raw = tilt.steer;
+    input.raw = raw;
+    // Assist: you choose your line, the skater handles the curve.
+    me.input = settings.assist ? Sim.assistSteer(me, raw, dt) : raw;
   }
   function updateSteerUi() {
     if (!me) return;
     if (tilt.ok) {
       const track = $("tiltDot").parentElement;
-      $("tiltDot").style.transform = `translateX(${-me.input * (track.clientWidth / 2 - 11)}px)`;
+      $("tiltDot").style.transform = `translateX(${-(input.raw || 0) * (track.clientWidth / 2 - 11)}px)`;
     } else {
-      knob.style.transform = `translateX(${-me.input * Math.min(110, pad.clientWidth * 0.42)}px)`;
+      knob.style.transform = `translateX(${-(input.raw || 0) * Math.min(110, pad.clientWidth * 0.42)}px)`;
     }
   }
 
@@ -289,6 +300,7 @@
     $("menu").hidden = true;
     $("results").hidden = true;
     $("hud").hidden = false;
+    mini.hidden = false;
     $("controls").hidden = false;
     $("countdown").hidden = false;
     showSteering();
@@ -311,7 +323,7 @@
       li.children[2].textContent = s.name;
       li.children[3].textContent = s.finished
         ? i === 0 ? fmt(s.finishTime) : `+${(s.finishTime - leader).toFixed(2)}`
-        : "DNF";
+        : s.fallen > 0 || s.dist < (race.laps - 1) * L ? "DNF" : "—";
       list.appendChild(li);
     });
     const place = order.indexOf(me) + 1;
@@ -320,7 +332,7 @@
     setTimeout(() => {
       $("results").hidden = false;
       $("controls").hidden = true;
-    }, 900);
+    }, 400);
   }
 
   // Ask for motion access from the tap itself (required on iPhone), then race.
@@ -333,16 +345,28 @@
     state = "menu";
     $("results").hidden = true;
     $("hud").hidden = true;
+    mini.hidden = true;
     $("controls").hidden = true;
     $("menu").hidden = false;
   };
-  for (const segId of ["distSeg", "aiSeg"]) {
-    $(segId).addEventListener("click", (e) => {
+  for (const segId of ["distSeg", "aiSeg", "assistSeg"]) {
+    const seg = $(segId);
+    // show saved choices
+    for (const x of seg.children) {
+      const on =
+        (x.dataset.laps && +x.dataset.laps === settings.laps) ||
+        (x.dataset.ai && x.dataset.ai === settings.ai) ||
+        (x.dataset.assist && (x.dataset.assist === "on") === settings.assist);
+      x.classList.toggle("on", Boolean(on));
+    }
+    seg.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      for (const x of $(segId).children) x.classList.toggle("on", x === b);
+      for (const x of seg.children) x.classList.toggle("on", x === b);
       if (b.dataset.laps) settings.laps = +b.dataset.laps;
       if (b.dataset.ai) settings.ai = b.dataset.ai;
+      if (b.dataset.assist) settings.assist = b.dataset.assist === "on";
+      saveSettings();
     });
   }
 
@@ -383,7 +407,8 @@
         acc -= STEP;
       }
       handleEvents();
-      if (state === "race" && me.finished) finishRace();
+      // After you cross the line, let the others finish (up to 8 s) before the results.
+      if (state === "race" && me.finished && (race.skaters.every((s) => s.finished) || race.t - me.finishTime > 8)) finishRace();
       updateParticles(dt);
       updateHud(dt);
     }

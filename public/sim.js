@@ -16,19 +16,19 @@
 
   // Physics tuning
   const P = {
-    GRIP: 12, // m/s² of sideways grip from the blades
-    HAND_GRIP: 4, // extra grip with a hand on the ice
+    GRIP: 13.5, // m/s² of sideways grip from the blades
+    HAND_GRIP: 4.5, // extra grip with a hand on the ice
     HAND_DRAG: 0.18, // speed cost of the hand
     KMAX: 1 / 4.8, // tightest turn (curvature at full lean)
     DRAG: 0.0042, // air drag
     ICE: 0.012, // ice friction
-    SKID: 1.3, // speed lost per m/s of sideways slide, per second
-    FALL_SLIP: 2.4, // sliding faster than this sideways = fall
+    SKID: 1.7, // speed lost per m/s of sideways slide, per second
+    FALL_SLIP: 3.4, // sliding faster than this sideways = fall
     STROKE: 1.75, // speed added by a perfect push (at low speed)
     VMAX: 17.5, // pushes stop helping near this speed
     DRAFT: 0.6, // drag multiplier when tucked in behind someone
     RADIUS: 0.42, // skater body radius for bumps
-    FALL_TIME: 1.7,
+    FALL_TIME: 1.2,
   };
 
   const wrap = (a) => {
@@ -112,9 +112,9 @@
     if (!race.started || sk.fallen > 0 || sk.finished) return 0;
     if (!leg) leg = -sk.strokeLeg;
     const gap = race.t - sk.lastStroke;
-    let q = gap < 0.15 ? 0.1 : gap < 0.28 ? 0.1 + 0.9 * ((gap - 0.15) / 0.13) : gap <= 0.75 ? 1 : 0.9;
+    let q = gap < 0.14 ? 0.1 : gap < 0.25 ? 0.1 + 0.9 * ((gap - 0.14) / 0.11) : gap <= 0.9 ? 1 : 0.92;
     const sameLeg = sk.legsUsed > 0 && leg === sk.strokeLeg;
-    if (sameLeg) q = Math.min(q, 0.15);
+    if (sameLeg) q = Math.min(q, 0.2);
     const dir = { x: Math.cos(sk.h), y: Math.sin(sk.h) };
     const f = sk.vx * dir.x + sk.vy * dir.y;
     let dv = P.STROKE * q * Math.max(0, 1 - Math.max(f, 0) / P.VMAX);
@@ -225,7 +225,7 @@
       sk.y -= ny * (d - lim);
       const vn = sk.vx * nx + sk.vy * ny;
       if (vn > 0) {
-        if (vn > 5) fall(race, sk, "hit the pads");
+        if (vn > 7) fall(race, sk, "hit the pads");
         sk.vx -= nx * vn * 1.3;
         sk.vy -= ny * vn * 1.3;
         sk.vx *= 0.7;
@@ -241,8 +241,8 @@
         if (Math.hypot(b.x - sk.x, b.y - sk.y) < 0.55 && sk.blockCooldown <= 0) {
           b.hit = 1;
           sk.blockCooldown = 0.6;
-          sk.vx *= 0.82;
-          sk.vy *= 0.82;
+          sk.vx *= 0.9;
+          sk.vy *= 0.9;
           race.events.push({ type: "block", id: sk.id });
         }
       }
@@ -279,7 +279,7 @@
         const j2 = -vn * 0.6;
         a.vx -= nx * j2; a.vy -= ny * j2;
         b.vx += nx * j2; b.vy += ny * j2;
-        if (-vn > 4.2) {
+        if (-vn > 5.5) {
           fall(race, a, "collision");
           fall(race, b, "collision");
         } else if (-vn > 1.5) race.events.push({ type: "bump", ids: [a.id, b.id] });
@@ -303,12 +303,12 @@
 
   // ---------- AI ----------
   function aiProfile(level, i) {
-    const skill = { easy: 0.86, medium: 0.93, hard: 0.985 }[level] || 0.93;
+    const skill = { easy: 0.82, medium: 0.93, hard: 1.0 }[level] || 0.93;
     return {
       skill,
       baseLane: 0.7 + (i % 3) * 0.55,
       lane: 1,
-      cadence: 0.42 - skill * 0.12 + Math.random() * 0.03,
+      cadence: 0.3 + (1 - skill) * 0.6 + Math.random() * 0.02,
       jitter: Math.random() * 10,
       passTimer: 0,
     };
@@ -359,6 +359,30 @@
     if (sp < vlim - 0.2 && race.t - sk.lastStroke >= cad) stroke(race, sk);
   }
 
+  // Steering assist for players. With no input it drifts you onto a good racing
+  // line close to the blocks. Input moves you off that line: positive toward the
+  // blocks (stopping just outside them), negative wider (e.g. to pass); let go
+  // and you drift back. You still have to manage speed: a tight line at full
+  // speed will slide. Returns the lean to apply.
+  const ASSIST_MIN_LANE = 0.5, ASSIST_MAX_LANE = 6.5, RACING_LINE = 1.0;
+  function assistSteer(sk, player, dt = 1 / 120) {
+    if (sk.fallen > 0) {
+      sk.assistLane = null;
+      return 0;
+    }
+    const sp = Math.hypot(sk.vx, sk.vy);
+    const lane = clamp(innerDist(sk.x, sk.y), ASSIST_MIN_LANE, ASSIST_MAX_LANE);
+    if (sk.assistLane == null) sk.assistLane = lane;
+    sk.assistLane += clamp(RACING_LINE - sk.assistLane, -1.4 * dt, 1.4 * dt);
+    // Tilt moves you off the line; while tilting, the line follows where you are.
+    if (Math.abs(player) > 0.15) sk.assistLane += clamp(lane - sk.assistLane, -3 * dt, 3 * dt);
+    const target = clamp(sk.assistLane - player * 2.2, ASSIST_MIN_LANE, ASSIST_MAX_LANE);
+    const tgt = pointAt(trackS(sk.x, sk.y) + 3 + sp * 0.3, target);
+    const dx = tgt.x - sk.x, dy = tgt.y - sk.y;
+    const alpha = wrap(Math.atan2(dy, dx) - sk.h);
+    return clamp((2 * Math.sin(alpha)) / Math.max(Math.hypot(dx, dy), 0.1) / P.KMAX, -1, 1);
+  }
+
   // One fixed physics step for the whole race.
   function step(race, dt) {
     if (race.started) race.t += dt;
@@ -381,7 +405,7 @@
   const api = {
     P, Lh, R, L, RINK, START_S,
     trackS, innerDist, pointAt, inTurn, wrap, clamp,
-    createRace, stroke, step, standings,
+    createRace, stroke, step, standings, assistSteer,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sim = api;

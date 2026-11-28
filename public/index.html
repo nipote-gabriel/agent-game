@@ -15,7 +15,7 @@
 </head>
 <body>
   <canvas id="view"></canvas>
-  <canvas id="minimap" width="160" height="90" aria-hidden="true"></canvas>
+  <canvas id="minimap" width="160" height="90" aria-hidden="true" hidden></canvas>
 
   <!-- HUD -->
   <div id="hud" hidden>
@@ -81,12 +81,19 @@
           <button data-ai="hard">Hard</button>
         </div>
       </div>
+      <div class="opt">
+        <span class="opt-label">Steering</span>
+        <div class="seg" id="assistSeg">
+          <button data-assist="on" class="on">Assist<small>you pick the line</small></button>
+          <button data-assist="off">Manual<small>you steer every turn</small></button>
+        </div>
+      </div>
       <button id="raceBtn" class="big">Race</button>
       <details class="how">
         <summary>How to skate</summary>
         <ul>
           <li><b>Push</b> with the <b>LEFT</b> and <b>RIGHT</b> leg buttons, alternating, in a steady rhythm (about 3 a second). The same leg twice is weak, and so is mashing. The glowing button is your next leg; its ring fills when the timing is right.</li>
-          <li><b>Steer by tilting your phone</b> like a steering wheel: tilt left to lean into the turn, right to go wide. Hold it how you like when the race starts; that's "straight". Tap <b>Recenter</b> anytime.</li>
+          <li><b>Steer by tilting your phone</b> like a steering wheel. With <b>Assist</b> on, holding it straight follows your line round the turns; tilt left to move in toward the blocks, right to go wide. With <b>Manual</b>, you lean into every turn yourself. Hold the phone how you like when the race starts; that's "straight". Tap <b>Recenter</b> anytime.</li>
           <li>The <b>grip bar</b> shows how hard your blades are working. Past the line you start to <b>slide</b>, which scrubs speed. Slide too far and you fall.</li>
           <li>In hard turns you'll put a <b>hand down</b> for extra grip, at a small cost in speed.</li>
           <li>Tight to the blocks is the shortest way round, but you can't carry full speed there. Ease off before the turn, or swing wide.</li>
