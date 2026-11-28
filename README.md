@@ -11,8 +11,8 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
   However you hold the phone when the race starts counts as straight; **Recenter** resets it. On iPhone,
   Safari asks for motion access when you tap Race. Without tilt (computer, or access refused) a drag pad
   appears instead.
-- **Steering sensitivity** (Low / Medium / High, in the menu) works like mouse speed: Low needs more tilt
-  for the same lean and responds more gently.
+- **Steering sensitivity** (Dull / Low / Medium / High, in the menu and pause menu) works like mouse
+  speed: lower settings need more tilt for the same lean and build the lean up more slowly.
 - Your blades have a **grip limit**. Carry too much speed into a tight line and you start to
   **slide** (which scrubs speed); slide too far and you fall. The grip bar shows how close you are.
 - In hard turns you put a **hand down** for extra grip, at a small cost in speed.

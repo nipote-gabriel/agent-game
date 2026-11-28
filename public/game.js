@@ -17,7 +17,7 @@
 
   let race = null;
   let me = null;
-  let settings = { laps: 4, ai: "medium", sens: "medium" };
+  let settings = { laps: 4, ai: "medium", sens: "low" };
   try {
     Object.assign(settings, JSON.parse(localStorage.getItem("st-settings")) || {});
   } catch {}
@@ -216,11 +216,12 @@
   // smooth: how quickly the lean follows your input (lower = gentler);
   // pad / key: drag-pad strength and how fast held keys build up the lean.
   const SENS = {
-    low: { range: 40, smooth: 4, pad: 0.6, key: 1.4 },
-    medium: { range: 28, smooth: 8, pad: 0.8, key: 2.4 },
-    high: { range: 18, smooth: 14, pad: 1.0, key: 3.6 },
+    dull: { range: 50, smooth: 1.5, pad: 0.5, key: 0.8 },
+    low: { range: 42, smooth: 2.5, pad: 0.6, key: 1.2 },
+    medium: { range: 34, smooth: 4, pad: 0.75, key: 1.8 },
+    high: { range: 24, smooth: 7, pad: 0.9, key: 2.8 },
   };
-  const sens = () => SENS[settings.sens] || SENS.medium;
+  const sens = () => SENS[settings.sens] || SENS.low;
   function rollFrom(e) {
     const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
     if (a === 90) return e.beta;
