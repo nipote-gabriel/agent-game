@@ -216,15 +216,41 @@
   // "gamma" reading doesn't: it's sluggish when the phone is flat-ish and wildly
   // exaggerated when it's upright).
   const tilt = { ok: false, asked: false, roll: 0, zero: 0, steer: 0, flat: false, has: false };
-  // Steering sensitivity, like mouse speed. range: degrees of tilt for full lean;
-  // smooth: how quickly the lean follows your input (lower = gentler);
-  // pad / key: drag-pad strength and how fast held keys build up the lean.
+  // Steering is a ball in a bowl. Your lean is where the ball is. Gravity always
+  // pulls it back to the middle (straight), so small wobbles don't move it at
+  // all; a clear turn of the phone pushes it up the side and the lean builds
+  // smoothly; straighten up and it rolls back to center by itself.
+  // Sensitivity: range = degrees of phone turn for a full push; spring = how
+  // strongly and quickly the bowl pulls back (lower = slower, heavier ball).
   const SENS = {
-    dull: { range: 50, smooth: 1.5, pad: 0.5, key: 0.8 },
-    low: { range: 42, smooth: 2.5, pad: 0.6, key: 1.2 },
-    medium: { range: 34, smooth: 4, pad: 0.75, key: 1.8 },
-    high: { range: 24, smooth: 7, pad: 0.9, key: 2.8 },
+    dull: { range: 45, spring: 4.5 },
+    low: { range: 38, spring: 7 },
+    medium: { range: 32, spring: 10 },
+    high: { range: 26, spring: 15 },
   };
+  const BALL_GRAVITY = 0.18; // pushes below 18% of full don't move the ball at all
+  const ball = { p: 0, v: 0 };
+  function stepBall(push, dt) {
+    const S = sens();
+    const k = S.spring / (1 - BALL_GRAVITY); // full push holds the ball at the edge
+    const force = k * push;
+    const grav = BALL_GRAVITY * k;
+    // Resting in the middle and the push can't beat gravity: stay put.
+    if (ball.p === 0 && Math.abs(force) <= grav) {
+      ball.v = 0;
+      return;
+    }
+    const a = force - grav * Math.sign(ball.p || force) - S.spring * ball.p - 1.4 * Math.sqrt(S.spring) * ball.v;
+    ball.v += a * dt;
+    const before = ball.p;
+    ball.p += ball.v * dt;
+    // Rolled back through the middle with nothing pushing: settle there.
+    if (Math.sign(before) !== Math.sign(ball.p) && Math.abs(force) <= grav) ball.p = ball.v = 0;
+    if (Math.abs(ball.p) > 1) {
+      ball.p = Math.sign(ball.p);
+      ball.v = 0;
+    }
+  }
   const sens = () => SENS[settings.sens] || SENS.low;
   const D2R = Math.PI / 180;
   const wrapDeg = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -270,38 +296,41 @@
   $("recenterBtn").addEventListener("click", recenter);
   const useTilt = () => tilt.ok && settings.steer !== "touch";
   function showSteering() {
-    $("tiltBox").hidden = !useTilt();
     pad.hidden = useTilt();
+    $("recenterBtn").hidden = !useTilt();
   }
 
   function updatePlayerInput(dt) {
     const S = sens();
-    // Keys ramp so you can feather the lean by how long you hold.
-    const target = input.keyIn ? 1 : input.keyOut ? -0.7 : 0;
-    const rate = target === 0 ? 4 : S.key;
-    input.keySteer += Sim.clamp(target - input.keySteer, -rate * dt, rate * dt);
-    // Tilt: small dead zone around center, then linear up to full lean.
-    let d = wrapDeg(tilt.roll - tilt.zero);
-    d = Math.abs(d) < 2 ? 0 : d - Math.sign(d) * 2;
-    const tiltSteer = Sim.clamp(d / S.range, -1, 1);
-
-    let raw = 0;
-    if (input.padActive) raw = input.padSteer * S.pad;
-    else if (input.keyIn || input.keyOut || Math.abs(input.keySteer) > 0.01) raw = input.keySteer;
-    else if (useTilt()) raw = tiltSteer;
-    input.raw = raw;
-    // Sensitivity also sets how quickly the skater responds.
-    input.smoothed = (input.smoothed || 0) + (raw - (input.smoothed || 0)) * Math.min(1, dt * S.smooth);
-    me.input = input.smoothed;
+    // What you're pushing with: drag pad, keys, or the phone's wheel angle.
+    let push = 0;
+    if (input.padActive) push = input.padSteer;
+    else if (input.keyIn) push = 1;
+    else if (input.keyOut) push = -0.7;
+    else if (useTilt()) push = Sim.clamp(wrapDeg(tilt.roll - tilt.zero) / S.range, -1, 1);
+    input.raw = push;
+    stepBall(push, dt);
+    me.input = ball.p;
   }
+  // Draw the ball in the bowl (your lean) and a tick for where you're pushing.
+  const onCurve = (x) => {
+    const t = (x + 100) / 200;
+    return -30 + 120 * t * (1 - t); // the bowl's quadratic curve
+  };
   function updateSteerUi() {
     if (!me) return;
-    if (useTilt()) {
-      const track = $("tiltDot").parentElement;
-      $("tiltDot").style.transform = `translateX(${-(input.raw || 0) * (track.clientWidth / 2 - 11)}px)`;
-    } else {
-      knob.style.transform = `translateX(${-(input.raw || 0) * Math.min(110, pad.clientWidth * 0.42)}px)`;
+    const bx = Sim.clamp(-ball.p * 95, -95, 95);
+    const dot = $("tiltDot");
+    const cx = bx.toFixed(1), cy = (onCurve(bx) - 10).toFixed(1);
+    if (dot.getAttribute("cx") !== cx) dot.setAttribute("cx", cx);
+    if (dot.getAttribute("cy") !== cy) dot.setAttribute("cy", cy);
+    const tx = Sim.clamp(-(input.raw || 0) * 95, -95, 95).toFixed(1);
+    const tick = $("pushTick");
+    if (tick.dataset.x !== tx) {
+      tick.dataset.x = tx;
+      tick.setAttribute("transform", `translate(${tx},0)`);
     }
+    if (!pad.hidden) knob.style.transform = `translateX(${-(input.raw || 0) * Math.min(110, pad.clientWidth * 0.42)}px)`;
   }
 
   // ---------- Race flow ----------
@@ -315,7 +344,8 @@
     race.skaters.forEach((s, i) => Object.assign(s, pos[i]));
     race.skaters.forEach((s, i) => (s.helmet = COLORS[i].helmet));
     me = race.skaters[0];
-    cam = { x: me.x, y: me.y, h: 0 };
+    cam = { x: me.x, y: me.y, zoom: 12 };
+    ball.p = ball.v = 0;
     particles = [];
     state = "countdown";
     countdown = 3.6;
@@ -327,6 +357,7 @@
     $("countdown").hidden = false;
     showSteering();
     if (tilt.ok) recenter(); // however you're holding the phone now = straight
+    setTimeout(checkOrientation, 0);
     say("", "#fff", 0);
   }
 
@@ -361,6 +392,7 @@
   // Ask for motion access from the tap itself (required on iPhone), then race.
   $("raceBtn").onclick = () => {
     enableTilt();
+    goLandscape();
     startRace();
   };
   $("againBtn").onclick = startRace;
@@ -368,6 +400,7 @@
     state = "menu";
     paused = false;
     $("pause").hidden = true;
+    $("rotate").hidden = true;
     $("results").hidden = true;
     $("countdown").hidden = true;
     $("hud").hidden = true;
@@ -377,6 +410,33 @@
     syncSegs();
   }
   $("menuBtn").onclick = toMenu;
+
+  // ---------- Landscape ----------
+  // Phones race sideways. In portrait mid-race the game pauses and asks you to turn.
+  const isPhone = matchMedia("(pointer: coarse)").matches;
+  const needsRotate = () => isPhone && window.innerHeight > window.innerWidth;
+  function checkOrientation() {
+    const racing = race && (state === "race" || state === "countdown");
+    const show = racing && needsRotate();
+    if (show && !paused) pause();
+    $("rotate").hidden = !show;
+  }
+  window.addEventListener("resize", () => {
+    checkOrientation();
+    // Flipped the phone round (or rotated it)? Re-zero the steering so it doesn't jump.
+    if (tilt.ok && Math.abs(wrapDeg(tilt.roll - tilt.zero)) > 60) recenter();
+  });
+  function goLandscape() {
+    // Android: fullscreen + lock to landscape. (iPhone can't; it just shows the turn prompt.)
+    try {
+      const el = document.documentElement;
+      if (isPhone && el.requestFullscreen && !document.fullscreenElement) {
+        el.requestFullscreen({ navigationUI: "hide" })
+          .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape"))
+          .catch(() => {});
+      }
+    } catch {}
+  }
 
   // ---------- Pause ----------
   function pause() {
@@ -389,9 +449,11 @@
   }
   function resume() {
     if (!paused) return;
+    if (needsRotate()) return checkOrientation();
     paused = false;
     acc = 0;
     $("pause").hidden = true;
+    if (useTilt()) recenter(); // however you're holding the phone now = straight
   }
   $("pauseBtn").addEventListener("click", pause);
   $("resumeBtn").addEventListener("click", resume);
@@ -585,26 +647,24 @@
     ctx.fillStyle = "#0b1730";
     ctx.fillRect(0, 0, W, H);
 
-    // Camera: follow the player, rotated so they skate "up" the screen.
-    let focus = me || { x: 0, y: -R - 1, h: 0, vx: 0, vy: 0 };
+    // Camera: the rink never rotates (only your phone turns); it follows you,
+    // looking a little ahead in the direction you're skating.
+    let focus = me || { x: 0, y: -R - 1, vx: 0, vy: 0 };
     if (state === "menu" || !race) {
       const t = performance.now() / 1000;
-      focus = { ...Sim.pointAt(t * 6, 1.5) };
-      focus.h = focus.h;
+      const p = Sim.pointAt(t * 6, 1.5);
+      focus = { x: p.x, y: p.y, vx: Math.cos(p.h) * 6, vy: Math.sin(p.h) * 6 };
     }
-    const k = Math.min(1, dt * 6);
-    cam.x += (focus.x - cam.x) * k;
-    cam.y += (focus.y - cam.y) * k;
-    const travel = me && Math.hypot(me.vx, me.vy) > 1 && me.fallen <= 0 ? Math.atan2(me.vy, me.vx) : focus.h;
-    cam.h += Sim.wrap(travel - cam.h) * Math.min(1, dt * 3.5);
+    const k = Math.min(1, dt * 4);
+    cam.x += (focus.x + focus.vx * 0.45 - cam.x) * k;
+    cam.y += (focus.y + focus.vy * 0.45 - cam.y) * k;
 
-    // Zoom out a little with speed: ~10.5 m across the narrow side at rest, ~13 m flat out.
+    // Zoom out a little with speed: ~12 m across the short side of the screen at rest, ~15 m flat out.
     const spd = me ? Math.hypot(me.vx, me.vy) : 8;
-    cam.zoom = (cam.zoom || 11) + ((10.5 + spd * 0.18) - (cam.zoom || 11)) * Math.min(1, dt * 2);
+    cam.zoom = (cam.zoom || 12) + ((12 + spd * 0.2) - (cam.zoom || 12)) * Math.min(1, dt * 2);
     const scale = Math.min(W, H) / cam.zoom;
     ctx.save();
-    ctx.translate(W / 2, H * 0.6);
-    ctx.rotate(cam.h - Math.PI / 2);
+    ctx.translate(W / 2, H * 0.5);
     ctx.scale(scale, -scale);
     ctx.translate(-cam.x, -cam.y);
 

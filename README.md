@@ -7,14 +7,16 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 
 - **Tap LEFT and RIGHT**, alternating, to skate. More taps = more speed (each push helps a little less
   near top speed). The same leg twice in a row is a weak push; the next leg glows.
+- **Race in landscape**: hold the phone sideways with a thumb on each leg button. (In portrait mid-race
+  the game pauses and asks you to turn the phone; on Android it also goes fullscreen and locks landscape.)
 - **Steer by turning the phone** like a steering wheel: turn left to lean into the turn, right to go wide.
-  The wheel angle is read from the direction of gravity across the screen, so it feels the same whether
-  you hold the phone upright or tilted back. Prefer not to tilt? Pick **Touch** steering (drag pad).
-  However you hold the phone when the race starts counts as straight; **Recenter** resets it. On iPhone,
-  Safari asks for motion access when you tap Race. Without tilt (computer, or access refused) a drag pad
-  appears instead.
+  Your lean is a **ball in a bowl**: gravity pulls it back to the middle, so small wobbles do nothing, a
+  clear turn pushes it up the side and the lean builds smoothly, and when you straighten up it rolls back
+  to center by itself. The wheel angle is read from the direction of gravity across the screen, so it
+  feels the same however you hold the phone. Prefer not to tilt? Pick **Touch** steering (drag pad).
+- The rink doesn't rotate: the camera follows you and looks ahead, and only your phone turns.
 - **Steering sensitivity** (Dull / Low / Medium / High, in the menu and pause menu) works like mouse
-  speed: lower settings need more tilt for the same lean and build the lean up more slowly.
+  speed: lower settings need more turn for the same lean and the ball moves more slowly.
 - Your blades have a **grip limit**. Carry too much speed into a tight line and you start to
   **slide** (which scrubs speed); slide too far and you fall. The grip bar shows how close you are.
 - In hard turns you put a **hand down** for extra grip, at a small cost in speed.

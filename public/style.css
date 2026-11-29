@@ -54,38 +54,38 @@ html, body {
 
 /* Touch controls */
 #controls {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px;
+  position: fixed; left: 0; right: 0; bottom: 0; display: grid; gap: 10px;
+  grid-template-columns: 1fr 1fr; grid-template-areas: "steer steer" "l r";
   padding: 0 14px calc(var(--safe-bottom) + 14px);
 }
-.tilt {
-  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px;
-  background: rgba(8, 16, 34, 0.6); backdrop-filter: blur(4px);
+#legL { grid-area: l; }
+#legR { grid-area: r; }
+.steer-col { grid-area: steer; display: flex; flex-direction: column; gap: 6px; align-self: end; min-width: 0; }
+.bowl-box {
+  padding: 4px 10px 6px; border-radius: 16px; background: rgba(8, 16, 34, 0.6); backdrop-filter: blur(4px);
 }
-.tilt-label { font-size: 0.66rem; color: var(--muted); white-space: nowrap; }
-.tilt-track { position: relative; flex: 1; height: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
-.tilt-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: rgba(255, 255, 255, 0.5); }
-.tilt-dot {
-  position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
-  background: var(--accent-2); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
-}
+#bowl { display: block; width: 100%; max-width: 360px; height: 54px; margin: 0 auto; overflow: visible; }
+.bowl-curve { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-width: 5; stroke-linecap: round; }
+.bowl-mid { stroke: rgba(255, 255, 255, 0.35); stroke-width: 2; }
+.bowl-ball { fill: var(--accent-2); stroke: #fff; stroke-width: 2.5; }
+.push-tick { fill: rgba(255, 255, 255, 0.75); }
+.bowl-labels { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.66rem; color: var(--muted); }
 .recenter {
-  border: 0; border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 0.75rem; font-weight: 700;
+  border: 0; border-radius: 10px; padding: 5px 10px; font: inherit; font-size: 0.72rem; font-weight: 700;
   color: var(--text); background: rgba(255, 255, 255, 0.12); touch-action: manipulation;
 }
-.pad { touch-action: none; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.pad { touch-action: none; }
 .pad-track {
-  position: relative; height: 64px; border-radius: 18px; background: rgba(8, 16, 34, 0.55);
+  position: relative; height: 58px; border-radius: 18px; background: rgba(8, 16, 34, 0.55);
   border: 2px solid var(--line); backdrop-filter: blur(4px);
 }
 .pad-knob {
-  position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
+  position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
   background: rgba(46, 196, 255, 0.85); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 .pad.active .pad-track { border-color: var(--accent-2); }
-.pad-label { font-size: 0.62rem; letter-spacing: 0.06em; color: var(--muted); text-align: center; }
-.legs { display: flex; gap: 12px; }
 .leg {
-  position: relative; flex: 1; height: 128px; border-radius: 26px; border: 0; color: #fff;
+  position: relative; height: 124px; border-radius: 26px; border: 0; color: #fff;
   font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   background: linear-gradient(160deg, #3a4a6e, #24314f); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   touch-action: manipulation; transition: background 0.15s, box-shadow 0.15s;
@@ -94,8 +94,26 @@ html, body {
 .leg.down { transform: scale(0.95); filter: brightness(1.15); }
 .leg.bad { animation: shake 0.25s; }
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-.leg-name { position: relative; z-index: 1; font-weight: 900; font-size: 1.35rem; letter-spacing: 0.1em; }
-.leg-sub { position: relative; z-index: 1; font-size: 0.72rem; opacity: 0.75; letter-spacing: 0.08em; }
+.leg-name { font-weight: 900; font-size: 1.35rem; letter-spacing: 0.1em; }
+.leg-sub { font-size: 0.72rem; opacity: 0.75; letter-spacing: 0.08em; }
+
+/* Landscape (how phones race): a leg button under each thumb, steering between */
+@media (orientation: landscape) {
+  #controls {
+    grid-template-columns: minmax(130px, 22vw) 1fr minmax(130px, 22vw); grid-template-areas: "l steer r";
+    align-items: end; padding: 0 calc(env(safe-area-inset-right, 0px) + 14px) calc(var(--safe-bottom) + 12px) calc(env(safe-area-inset-left, 0px) + 14px);
+  }
+  .leg { height: min(150px, 42vh); border-radius: 30px; }
+  .steer-col { max-width: 420px; width: 100%; justify-self: center; }
+  #hud { padding-left: calc(env(safe-area-inset-left, 0px) + 12px); padding-right: calc(env(safe-area-inset-right, 0px) + 12px); }
+  .hud-row { max-width: 560px; }
+  .grip { max-width: 560px; }
+  #minimap { top: calc(var(--safe-top) + 8px); right: calc(env(safe-area-inset-right, 0px) + 12px); }
+  .countdown { font-size: 5rem; }
+}
+#rotate { z-index: 30; background: rgba(6, 12, 26, 0.97); }
+.rot { display: inline-block; animation: rot 1.6s ease-in-out infinite; }
+@keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 
 /* Countdown */
 .countdown {
