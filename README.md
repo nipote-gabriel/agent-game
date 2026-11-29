@@ -16,7 +16,10 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
   Prefer not to tilt? Pick **Touch** steering and drag the ball in the bowl.
 - There's a **racing band** (about 0.8 to 3.8 m outside the blocks) where you move freely to pass or
   block. Getting tighter (into the blocks) or wider (into the pads) takes an aggressive, held push: the
-  ball in the red ends of the bowl. Ease off and the band's edge eases you back in.
+  ball in the red ends of the bowl (the inside gives way a bit more easily than the outside). Ease off
+  and the band's edge eases you back in.
+- **Turn in on the turns.** If you don't, you flare wide (the faster you're going, the more), right out
+  toward the pads. About half a turn of the phone holds your line through a bend; more takes you inside.
 - The race is about **mashing for speed** and **choosing your moment**: draft, swing out to pass, cut back
   in. Rivals move across to block a skater right behind them. Carry too much speed into a tight line and
   you slide wide, losing ground.

@@ -313,8 +313,11 @@
     SPEED: 2.4, // m/s across the track at full push (inside the band)
     DEAD: 0.15, // pushes smaller than this hold your line (so it stops when you straighten up)
     AGGRESSIVE: 0.8, // pushes weaker than this can't leave the band toward the pads...
-    AGGRESSIVE_IN: 0.7, // ...or (a little easier) toward the inside / blocks
-    IN_PUSH: 0.8, // how fast a hard push carries you past the band's inner edge (outer: 0.6)
+    AGGRESSIVE_IN: 0.6, // ...or (easier) toward the inside / blocks
+    IN_PUSH: 1.0, // how fast a hard push carries you past the band's inner edge (outer: 0.6)
+    FLARE: 1.3, // m/s you drift wide in a turn at ~43 km/h if you don't turn in (more when faster)
+    FLARE_HOLD: 0.5, // turning in this much (or more) cancels the drift
+    FLARE_MAX: 4.9, // a flare can carry you out to here (by the pads, without scraping them)
     RETURN: 0.9, // m/s the band's edge eases you back
   };
 
@@ -344,7 +347,16 @@
     if (v < 0 && sk.lane < LANE.IN_SOFT) v *= hardIn * LANE.IN_PUSH;
     if (v > 0 && sk.lane > LANE.OUT_SOFT) v *= hardOut * 0.6;
     if (sk.lane < LANE.IN_SOFT && !hardIn) v += LANE.RETURN;
-    if (sk.lane > LANE.OUT_SOFT && !hardOut) v -= LANE.RETURN;
+    // In a turn you have to turn in: if you don't, you flare wide (faster = more),
+    // right out past the band toward the pads.
+    const sp = Math.hypot(sk.vx, sk.vy);
+    const flare = inTurn(sk.x)
+      ? LANE.FLARE * Math.min(1.6, (sp / 12) ** 2) * clamp(1 - Math.max(push, 0) / LANE.FLARE_HOLD, 0, 1)
+      : 0;
+    if (flare > 0) {
+      v += flare; // turning in works against the drift
+      if (sk.lane >= LANE.FLARE_MAX && !hardOut) v = Math.min(v, 0);
+    } else if (sk.lane > LANE.OUT_SOFT && !hardOut) v -= LANE.RETURN;
     sk.lane = clamp(sk.lane + v * dt, LANE.MIN, LANE.MAX);
     // Too fast for your line: the slide carries you wide (you lose ground, not
     // the race). And if a bump knocks you off your line, your line shifts too.
