@@ -473,7 +473,9 @@
     }
   };
   function requireSetup(next) {
-    if (settings.steer === "touch" || (setupDone() && tilt.ok)) return next();
+    // Done this visit: go straight in (tilt readings start as soon as this tap
+    // turns the sensor on; if they never come, touch steering takes over).
+    if (settings.steer === "touch" || setupDone()) return next();
     setup.next = next;
     $("lockHow").innerHTML = isIOS
       ? "<b>iPhone:</b> swipe down from the top-right corner to open Control Center, then tap the 🔒 lock with the circular arrow (Portrait Orientation Lock)."
