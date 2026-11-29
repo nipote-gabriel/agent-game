@@ -185,8 +185,13 @@
     btn.addEventListener("pointerleave", up);
   }
 
+  // Keyboard shortcuts never apply while you're typing in a text box.
+  const typing = (e) => {
+    const el = e.target;
+    return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+  };
   window.addEventListener("keydown", (e) => {
-    if (e.repeat) return;
+    if (e.repeat || typing(e)) return;
     if (["ArrowLeft", "KeyA"].includes(e.code)) input.keyIn = true;
     else if (["ArrowRight", "KeyD"].includes(e.code)) input.keyOut = true;
     else if (["KeyF", "KeyZ"].includes(e.code)) legPush(-1);
@@ -861,7 +866,7 @@
   // Pause automatically if you switch apps or lock the phone mid-race.
   document.addEventListener("visibilitychange", () => document.hidden && mode !== "online" && pause());
   window.addEventListener("keydown", (e) => {
-    if (e.code !== "Escape" && e.code !== "KeyP") return;
+    if (typing(e) || (e.code !== "Escape" && e.code !== "KeyP")) return;
     paused ? resume() : pause();
   });
 

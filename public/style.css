@@ -117,12 +117,16 @@ html, body {
 
 /* Overlays */
 .overlay {
-  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  /* Short screens sit centered (the panel's auto margins); tall ones start at the
+     top and scroll, instead of being cut off above the screen. */
+  position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center;
   padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
   background: radial-gradient(circle at 50% 20%, rgba(30, 60, 120, 0.55), rgba(6, 12, 26, 0.92));
   overflow-y: auto; touch-action: pan-y;
 }
-.panel { width: 100%; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 14px; }
+.panel { width: 100%; max-width: 420px; margin: auto 0; text-align: center; display: flex; flex-direction: column; gap: 14px; }
+/* Text boxes: normal typing and selection (the page itself blocks selection for the game). */
+input, textarea { user-select: text; -webkit-user-select: text; touch-action: manipulation; }
 .logo { font-size: 64px; line-height: 1; }
 h1 { margin: 0; font-size: 2.4rem; letter-spacing: 0.02em; font-style: italic; font-weight: 900; }
 .sub { margin: 0; color: var(--muted); }
