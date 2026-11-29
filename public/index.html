@@ -126,12 +126,34 @@
     </div>
   </section>
 
+  <!-- Before you race: rotation lock + motion access (tilt steering) -->
+  <section id="setup" class="overlay" hidden>
+    <div class="panel">
+      <h1>Before you race</h1>
+      <div class="setup-step" id="stepLock">
+        <div class="step-head"><span class="step-icon">🔒</span><b>Lock your screen in portrait</b><span class="step-ok" hidden>✓</span></div>
+        <p class="sub">You steer by turning your phone, so turn on rotation lock or the screen will flip sideways mid-race.</p>
+        <p class="step-how" id="lockHow"></p>
+        <button id="lockDone" class="ghost">Rotation lock is on</button>
+      </div>
+      <div class="setup-step" id="stepTilt">
+        <div class="step-head"><span class="step-icon">📱</span><b>Allow motion &amp; orientation</b><span class="step-ok" hidden>✓</span></div>
+        <p class="sub">Lets the game read how you turn the phone. Your browser may ask you to allow it.</p>
+        <p class="step-how" id="tiltHow"></p>
+        <button id="tiltAllow" class="ghost">Allow motion &amp; orientation</button>
+      </div>
+      <button id="setupGo" class="big" disabled>Let's race</button>
+      <button id="setupTouch" class="ghost small-link">Steer by touch instead</button>
+    </div>
+  </section>
+
   <!-- Phones race upright -->
   <section id="rotate" class="overlay" hidden>
     <div class="panel">
       <div class="logo rot">📱</div>
       <h1>Hold it upright</h1>
       <p class="sub">Turn your phone back to portrait to race.</p>
+      <p class="sub">Tip: turn on rotation lock (iPhone: Control Center → 🔒; Android: turn off Auto-rotate) so steering doesn't flip the screen.</p>
     </div>
   </section>
 

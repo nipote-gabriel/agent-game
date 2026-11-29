@@ -26,6 +26,10 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 - **View: 3D** (default) puts the camera low behind your skater, looking down the track and round the
   turns, with 3D skaters that crouch, lean, push and put a hand down. **Top-down** shows the whole rink
   from above (upright in portrait, never rotating). Switch in the menu or the pause menu.
+- **Before your first race** each visit (tilt steering), a checklist asks you to turn on **rotation
+  lock** (so tilting doesn't flip the screen; with iPhone/Android instructions) and to **allow motion &
+  orientation** (the browser's permission prompt), and checks tilt readings actually arrive. If they
+  don't, it explains how to fix it or lets you steer by touch instead.
 - **Steering sensitivity** (Dull / Low / Medium / High, in the menu and pause menu) works like mouse
   speed: lower settings need more turn for the same lean and the ball moves more slowly.
 - The **grip bar** shows how hard your blades are working; past the line you start to slide wide.

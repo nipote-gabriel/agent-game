@@ -280,21 +280,27 @@
       tilt.ok = true;
       recenter();
       showSteering();
+      updateSetup();
     }
   }
+  // Start listening for tilt and ask the browser for permission where it needs it
+  // (iPhone/iPad and some newer browsers; must be called from a tap). Resolves to
+  // "granted", "denied", "error" or "unsupported".
+  let listening = false;
   async function enableTilt() {
-    if (tilt.asked) return;
-    tilt.asked = true;
     const D = window.DeviceOrientationEvent;
-    if (!D) return;
+    if (!D) return "unsupported";
     // Listen regardless: if no readings ever arrive (no sensor, or permission
-    // refused), tilt just stays off and the drag pad is shown instead.
-    window.addEventListener("deviceorientation", onOrient);
+    // refused), tilt just stays off and touch steering is used instead.
+    if (!listening) {
+      window.addEventListener("deviceorientation", onOrient);
+      listening = true;
+    }
+    if (typeof D.requestPermission !== "function") return "granted";
     try {
-      // iPhone/iPad (and some newer browsers) ask permission, from a tap.
-      if (typeof D.requestPermission === "function") await D.requestPermission();
+      return await D.requestPermission();
     } catch {
-      /* ignore */
+      return "error";
     }
   }
   function recenter() {
@@ -422,7 +428,7 @@
   $("raceBtn").onclick = () => {
     enableTilt();
     goPortrait();
-    startRace();
+    requireSetup(startRace);
   };
   $("againBtn").onclick = () => {
     if (mode === "online") Online.send({ t: "start" });
@@ -451,6 +457,85 @@
       if (Online.isHost()) Online.send({ t: "lobby" });
       showOnline("lobby");
     } else toMenu();
+  };
+
+  // ---------- Before you race ----------
+  // Everyone steering by tilt gets two checks before their first race each visit:
+  // rotation lock on (or tilting flips the screen), and motion access allowed.
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const setup = { lockOk: false, next: null };
+  const setupDone = () => {
+    try {
+      return sessionStorage.getItem("st-setup") === "1";
+    } catch {
+      return false;
+    }
+  };
+  function requireSetup(next) {
+    if (settings.steer === "touch" || (setupDone() && tilt.ok)) return next();
+    setup.next = next;
+    $("lockHow").innerHTML = isIOS
+      ? "<b>iPhone:</b> swipe down from the top-right corner to open Control Center, then tap the 🔒 lock with the circular arrow (Portrait Orientation Lock)."
+      : isAndroid
+        ? "<b>Android:</b> swipe down from the top of the screen and turn off <b>Auto-rotate</b> (on some phones it's called Portrait or Rotation lock)."
+        : "<b>iPhone:</b> Control Center → 🔒 Portrait Orientation Lock. <b>Android:</b> quick settings → turn off Auto-rotate.";
+    $("tiltHow").textContent = "";
+    $("tiltHow").classList.remove("warn");
+    $("setup").hidden = false;
+    updateSetup();
+  }
+  function updateSetup() {
+    if ($("setup").hidden) return;
+    $("stepLock").classList.toggle("done", setup.lockOk);
+    $("stepLock").querySelector(".step-ok").hidden = !setup.lockOk;
+    $("lockDone").hidden = setup.lockOk;
+    $("stepTilt").classList.toggle("done", tilt.ok);
+    $("stepTilt").querySelector(".step-ok").hidden = !tilt.ok;
+    $("tiltAllow").hidden = tilt.ok;
+    if (tilt.ok) {
+      $("tiltHow").textContent = "Tilt steering is working.";
+      $("tiltHow").classList.remove("warn");
+    }
+    $("setupGo").disabled = !(setup.lockOk && tilt.ok);
+  }
+  function finishSetup() {
+    $("setup").hidden = true;
+    const next = setup.next;
+    setup.next = null;
+    if (next) next();
+  }
+  $("lockDone").onclick = () => {
+    setup.lockOk = true;
+    updateSetup();
+  };
+  $("tiltAllow").onclick = async () => {
+    const result = await enableTilt(); // the browser's permission prompt, from this tap
+    $("tiltHow").classList.remove("warn");
+    $("tiltHow").textContent = "Checking…";
+    // Wait a moment for the first readings to arrive.
+    for (let i = 0; i < 20 && !tilt.ok; i++) await new Promise((r) => setTimeout(r, 100));
+    if (tilt.ok) return updateSetup();
+    $("tiltHow").classList.add("warn");
+    $("tiltHow").innerHTML =
+      result === "denied" && isIOS
+        ? "Motion access was turned down. To allow it: open <b>Settings → Apps → Safari → Motion &amp; Orientation Access</b>, turn it on, then come back and reload this page."
+        : result === "denied"
+          ? "Motion access was turned down. Allow motion sensors for this site in your browser's site settings, then reload this page."
+          : "No tilt readings from this browser or device. Try your phone's main browser (Safari or Chrome), or steer by touch instead.";
+  };
+  $("setupGo").onclick = () => {
+    try {
+      sessionStorage.setItem("st-setup", "1");
+    } catch {}
+    finishSetup();
+  };
+  $("setupTouch").onclick = () => {
+    settings.steer = "touch";
+    saveSettings();
+    syncSegs();
+    showSteering();
+    finishSetup();
   };
 
   // ---------- Online ----------
@@ -495,8 +580,10 @@
       return;
     }
     enableTilt(); // ask for motion access now, from a tap
-    onMsg("");
-    showOnline("join");
+    requireSetup(() => {
+      onMsg("");
+      showOnline("join");
+    });
   };
   $("onBack").onclick = () => toMenu();
 
@@ -513,18 +600,20 @@
       onMsg(e.message || "Couldn't join that race.");
     }
   }
-  $("onCreate").onclick = async () => {
+  $("onCreate").onclick = () => requireSetup(createRace);
+  async function createRace() {
     onMsg("Creating a race…");
     try {
       await joinRace(await Online.newCode());
     } catch {
       onMsg("Couldn't reach the race server.");
     }
-  };
+  }
   $("onJoinBtn").onclick = () => {
     const code = $("onCode").value.trim();
     if (code.length !== 4) return onMsg("Enter the 4-letter race code.");
-    joinRace(code);
+    enableTilt();
+    requireSetup(() => joinRace(code));
   };
   $("onLeave").onclick = () => toMenu();
   $("onStart").onclick = () => Online.send({ t: "start" });

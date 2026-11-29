@@ -243,11 +243,13 @@
       } else {
         fx = me.x; fy = me.y;
         speed = Math.hypot(me.vx, me.vy);
-        // Look where the track goes, a few meters ahead on your line, so in a
-        // turn you see round the bend instead of at the outside wall.
+        // Look mostly where your skater is heading (their own perspective), with a
+        // little pull toward where the track goes so you still see round a bend.
         const lane = Math.max(0, Sim.innerDist(me.x, me.y));
         const ahead = Sim.pointAt(Sim.trackS(me.x, me.y) + 7, lane);
-        fh = me.fallen > 0 ? cam.h : Math.atan2(ahead.y - me.y, ahead.x - me.x);
+        const trackDir = Math.atan2(ahead.y - me.y, ahead.x - me.x);
+        const skaterDir = speed > 1.5 ? Math.atan2(me.vy, me.vx) : me.h;
+        fh = me.fallen > 0 ? cam.h : skaterDir + Sim.wrap(trackDir - skaterDir) * 0.25;
       }
       if (!cam.ready) {
         Object.assign(cam, { x: fx, y: fy, h: fh, ready: true });
@@ -255,7 +257,7 @@
       const k = Math.min(1, dt * 8);
       cam.x += (fx - cam.x) * k;
       cam.y += (fy - cam.y) * k;
-      cam.h += Sim.wrap(fh - cam.h) * Math.min(1, dt * 4.5);
+      cam.h += Sim.wrap(fh - cam.h) * Math.min(1, dt * 7);
       const back = 4.2, height = 3.1;
       camera.position.set(cam.x - Math.cos(cam.h) * back, height, -(cam.y - Math.sin(cam.h) * back));
       tmp.set(cam.x + Math.cos(cam.h) * 8, 0, -(cam.y + Math.sin(cam.h) * 8));
