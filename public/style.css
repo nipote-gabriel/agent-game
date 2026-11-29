@@ -67,23 +67,17 @@ html, body {
 #bowl { display: block; width: 100%; max-width: 360px; height: 54px; margin: 0 auto; overflow: visible; }
 .bowl-curve { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-width: 5; stroke-linecap: round; }
 .bowl-mid { stroke: rgba(255, 255, 255, 0.35); stroke-width: 2; }
+.bowl-hard { fill: none; stroke: rgba(255, 77, 79, 0.85); stroke-width: 6; stroke-linecap: round; }
 .bowl-ball { fill: var(--accent-2); stroke: #fff; stroke-width: 2.5; }
 .push-tick { fill: rgba(255, 255, 255, 0.75); }
+.bowl-box.touch { touch-action: none; border: 2px solid var(--line); }
+.bowl-box.touch.active { border-color: var(--accent-2); }
+.steer-hint { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .bowl-labels { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.66rem; color: var(--muted); }
 .recenter {
   border: 0; border-radius: 10px; padding: 5px 10px; font: inherit; font-size: 0.72rem; font-weight: 700;
   color: var(--text); background: rgba(255, 255, 255, 0.12); touch-action: manipulation;
 }
-.pad { touch-action: none; }
-.pad-track {
-  position: relative; height: 58px; border-radius: 18px; background: rgba(8, 16, 34, 0.55);
-  border: 2px solid var(--line); backdrop-filter: blur(4px);
-}
-.pad-knob {
-  position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
-  background: rgba(46, 196, 255, 0.85); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-}
-.pad.active .pad-track { border-color: var(--accent-2); }
 .leg {
   position: relative; height: 124px; border-radius: 26px; border: 0; color: #fff;
   font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;

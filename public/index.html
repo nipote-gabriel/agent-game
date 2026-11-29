@@ -43,14 +43,14 @@
       <div id="tiltBox" class="bowl-box">
         <svg id="bowl" viewBox="-112 -46 224 54" aria-hidden="true">
           <path class="bowl-curve" d="M-100,-30 Q0,30 100,-30" />
+          <!-- past here (an aggressive push) you can leave the racing band: into the blocks or the pads -->
+          <path class="bowl-hard" d="M-100,-30 Q-88,-22.8 -76,-17.3" />
+          <path class="bowl-hard" d="M100,-30 Q88,-22.8 76,-17.3" />
           <line class="bowl-mid" x1="0" y1="-6" x2="0" y2="8" />
           <path id="pushTick" class="push-tick" d="M0,-34 l-5,-8 h10 z" />
           <circle id="tiltDot" class="bowl-ball" r="10" cx="0" cy="-10" />
         </svg>
-        <div class="bowl-labels"><span>◀ lean in</span><button id="recenterBtn" class="recenter">Recenter</button><span>wide ▶</span></div>
-      </div>
-      <div id="leanPad" class="pad" aria-label="Lean pad: drag left to lean into the turn">
-        <div class="pad-track"><div id="leanKnob" class="pad-knob"></div></div>
+        <div class="bowl-labels"><span>◀ inside</span><span id="steerHint" class="steer-hint"></span><button id="recenterBtn" class="recenter">Recenter</button><span>outside ▶</span></div>
       </div>
     </div>
     <button id="legR" class="leg" data-leg="1" aria-label="Right leg push">
@@ -104,10 +104,11 @@
         <summary>How to skate</summary>
         <ul>
           <li><b>Tap LEFT and RIGHT</b>, alternating, to skate. More taps = more speed. The same leg twice in a row is a weak push; the glowing button is your next leg.</li>
-          <li><b>Hold your phone upright</b> with a thumb on each leg button, and <b>steer by turning it</b> like a steering wheel: turn left to lean into the turn, right to go wide. Your lean is the ball in the bowl: gravity pulls it back to the middle, so small wobbles do nothing, and when you straighten up it rolls back by itself. Prefer not to tilt? Choose <b>Touch</b> steering and drag the pad instead. Hold it how you like when the race starts; that's "straight". Tap <b>Recenter</b> anytime. Too twitchy? Set <b>Steering sensitivity</b> to Low or Dull.</li>
-          <li>The <b>grip bar</b> shows how hard your blades are working. Past the line you start to <b>slide</b>, which scrubs speed. Slide too far and you fall.</li>
+          <li><b>Hold your phone upright</b> with a thumb on each leg button. Your skater follows the track by themselves; <b>turn the phone like a steering wheel to move your line</b>: left toward the inside, right toward the outside, straight to hold your line. The ball in the bowl is your steering: gravity pulls it back to the middle, so small wobbles do nothing.</li>
+          <li>There's a comfortable <b>racing band</b> where you can move freely to pass or block. Going tighter than it (into the blocks) or wider (into the pads) takes an aggressive, held turn: the ball in the red ends of the bowl.</li>
+          <li>The <b>grip bar</b> shows how hard your blades are working. Carry too much speed into a tight line and you <b>slide wide</b>, losing ground (and maybe your spot).</li>
           <li>In hard turns you'll put a <b>hand down</b> for extra grip, at a small cost in speed.</li>
-          <li>Tight to the blocks is the shortest way round, but you can't carry full speed there. Ease off tapping before the turn, or swing wide.</li>
+          <li>Mash for speed, and pick your moment: <b>swing out to pass</b> on a straight, then cut back in front. Rivals will move across to <b>block</b> you when you're right behind them.</li>
           <li>Tuck in behind a skater to <b>draft</b>, then pass on the outside, or dive inside in a turn.</li>
           <li>Clipping a block or cutting the infield slows you down.</li>
         </ul>

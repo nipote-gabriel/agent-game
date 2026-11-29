@@ -16,8 +16,8 @@
 
   // Physics tuning
   const P = {
-    GRIP: 13.5, // m/s² of sideways grip from the blades
-    HAND_GRIP: 4.5, // extra grip with a hand on the ice
+    GRIP: 16, // m/s² of sideways grip from the blades
+    HAND_GRIP: 5, // extra grip with a hand on the ice
     HAND_DRAG: 0.18, // speed cost of the hand
     KMAX: 1 / 4.8, // tightest turn (curvature at full lean)
     DRAG: 0.0042, // air drag
@@ -26,7 +26,7 @@
     FALL_SLIP: 3.4, // sliding faster than this sideways = fall
     STROKE: 0.85, // speed added by one push (at low speed)
     VMAX: 20, // pushes help less and less as you approach this speed
-    DRAFT: 0.6, // drag multiplier when tucked in behind someone
+    DRAFT: 0.45, // drag multiplier when tucked in behind someone
     RADIUS: 0.42, // skater body radius for bumps
     FALL_TIME: 1.2,
   };
@@ -299,11 +299,62 @@
     }
   }
 
+  // ---------- Lanes ----------
+  // Skaters follow the track by themselves; what you control is your line: how
+  // far outside the blocks you skate. There's a comfortable racing band in the
+  // middle where you move freely (to pass, or to block). Getting tighter than
+  // the band (toward the blocks) or wider (toward the pads) takes an aggressive,
+  // held push, and if you ease off the band's edge eases you back in.
+  const LANE = {
+    IN_SOFT: 0.8, // inner edge of the free band (m outside the blocks)
+    OUT_SOFT: 3.8, // outer edge of the free band
+    MIN: -0.45, // a full, held push can take you into the blocks...
+    MAX: 6.2, // ...or the pads
+    SPEED: 2.4, // m/s across the track at full push (inside the band)
+    DEAD: 0.15, // pushes smaller than this hold your line (so it stops when you straighten up)
+    AGGRESSIVE: 0.8, // pushes weaker than this can't leave the band
+    RETURN: 0.9, // m/s the band's edge eases you back
+  };
+
+  // Steer along a line `lane` meters outside the blocks (pure pursuit).
+  function followLane(sk, lane) {
+    const sp = Math.hypot(sk.vx, sk.vy);
+    const tgt = pointAt(trackS(sk.x, sk.y) + 3 + sp * 0.3, lane);
+    const dx = tgt.x - sk.x, dy = tgt.y - sk.y;
+    const alpha = wrap(Math.atan2(dy, dx) - sk.h);
+    sk.input = clamp((2 * Math.sin(alpha)) / Math.max(Math.hypot(dx, dy), 0.1) / P.KMAX, -1, 1);
+  }
+
+  // Player control: push in -1..1 (positive = toward the inside / blocks).
+  function laneControl(race, sk, push, dt) {
+    if (sk.fallen > 0) {
+      sk.lane = null;
+      return;
+    }
+    const actual = innerDist(sk.x, sk.y);
+    if (sk.lane == null) sk.lane = clamp(actual, LANE.IN_SOFT, LANE.OUT_SOFT);
+    const mag = Math.abs(push);
+    if (mag < LANE.DEAD) push = 0;
+    const hard = mag > LANE.AGGRESSIVE ? (mag - LANE.AGGRESSIVE) / (1 - LANE.AGGRESSIVE) : 0;
+    let v = -push * LANE.SPEED;
+    if (v < 0 && sk.lane < LANE.IN_SOFT) v *= hard * 0.6;
+    if (v > 0 && sk.lane > LANE.OUT_SOFT) v *= hard * 0.6;
+    if (sk.lane < LANE.IN_SOFT && !(push > 0 && hard > 0)) v += LANE.RETURN;
+    if (sk.lane > LANE.OUT_SOFT && !(push < 0 && hard > 0)) v -= LANE.RETURN;
+    sk.lane = clamp(sk.lane + v * dt, LANE.MIN, LANE.MAX);
+    // Too fast for your line: the slide carries you wide (you lose ground, not
+    // the race). And if a bump knocks you off your line, your line shifts too.
+    if (sk.slip > 0.5 && actual > sk.lane) sk.lane += (actual - sk.lane) * Math.min(1, dt * 6);
+    if (Math.abs(actual - sk.lane) > 1.2) sk.lane += (actual - sk.lane) * Math.min(1, dt * 2);
+    followLane(sk, sk.lane);
+  }
+
   // ---------- AI ----------
   function aiProfile(level, i) {
     const skill = { easy: 0.82, medium: 0.93, hard: 1.0 }[level] || 0.93;
     return {
       skill,
+      block: { easy: 0.25, medium: 0.6, hard: 0.9 }[level] ?? 0.6, // how hard they cover a skater behind
       baseLane: 0.7 + (i % 3) * 0.55,
       lane: 1,
       cadence: { easy: 0.27, medium: 0.2, hard: 0.155 }[level] * (1 + Math.random() * 0.06), // seconds between pushes
@@ -333,17 +384,23 @@
       }
     }
     const wobble = Math.sin(race.t * 0.7 + ai.jitter) * 0.25;
-    const want = ai.passTimer > 0 ? ai.baseLane + 1.6 : ai.baseLane + wobble;
-    ai.lane += clamp(want - ai.lane, -1.2 * dt, 1.2 * dt);
-
-    // Pure pursuit toward a point ahead on our line.
-    const look = 3.5 + sp * 0.35;
-    const tgt = pointAt(sk.s + look, ai.lane);
-    const dx = tgt.x - sk.x, dy = tgt.y - sk.y;
-    const dist = Math.hypot(dx, dy);
-    const alpha = wrap(Math.atan2(dy, dx) - sk.h);
-    const k = (2 * Math.sin(alpha)) / Math.max(dist, 0.1);
-    sk.input = clamp(k / P.KMAX, -1, 1);
+    let want = ai.passTimer > 0 ? ai.baseLane + 1.6 : ai.baseLane + wobble;
+    // Blocking: someone right behind us? Move across to cover their line.
+    if (ai.passTimer <= 0) {
+      let chaser = null;
+      for (const o of race.skaters) {
+        if (o === sk || o.fallen > 0) continue;
+        const gap = sk.dist - o.dist;
+        if (gap > 0.4 && gap < 3 && (!chaser || gap < sk.dist - chaser.dist)) chaser = o;
+      }
+      if (chaser) want += (clamp(innerDist(chaser.x, chaser.y), LANE.IN_SOFT, LANE.OUT_SOFT) - want) * ai.block;
+      ai.blocking = Boolean(chaser);
+    }
+    want = clamp(want, LANE.IN_SOFT, LANE.OUT_SOFT);
+    // Covering someone is a reaction, so it's a bit slower than a planned move.
+    const laneRate = ai.blocking && ai.passTimer <= 0 ? 0.8 : 1.2;
+    ai.lane += clamp(want - ai.lane, -laneRate * dt, laneRate * dt);
+    followLane(sk, ai.lane);
 
     // Speed: don't carry more into the turn than the grip can hold.
     const ahead = pointAt(sk.s + 6 + sp * 0.5, ai.lane);
@@ -379,7 +436,7 @@
   const api = {
     P, Lh, R, L, RINK, START_S,
     trackS, innerDist, pointAt, inTurn, wrap, clamp,
-    createRace, stroke, step, standings,
+    createRace, stroke, step, standings, laneControl, LANE,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sim = api;

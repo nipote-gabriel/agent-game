@@ -138,10 +138,11 @@
 
   // ---------- Input ----------
   const input = { padSteer: 0, padActive: false, keyIn: false, keyOut: false, keySteer: 0 };
-  const pad = $("leanPad");
-  const knob = $("leanKnob");
+  // Touch steering: drag the ball in the bowl (used when tilt is off or unavailable).
+  const pad = $("tiltBox");
   let padStart = 0, padId = null;
   pad.addEventListener("pointerdown", (e) => {
+    if (useTilt() || e.target.closest("button")) return;
     padId = e.pointerId;
     padStart = e.clientX;
     pad.setPointerCapture(e.pointerId);
@@ -151,8 +152,8 @@
   });
   pad.addEventListener("pointermove", (e) => {
     if (e.pointerId !== padId) return;
-    const range = Math.min(110, pad.clientWidth * 0.42);
-    input.padSteer = Sim.clamp((padStart - e.clientX) / range, -1, 1); // drag left = lean in
+    const range = Math.min(140, pad.clientWidth * 0.4);
+    input.padSteer = Sim.clamp((padStart - e.clientX) / range, -1, 1); // drag left = toward the inside
   });
   const padUp = (e) => {
     if (e.pointerId !== padId) return;
@@ -296,8 +297,9 @@
   $("recenterBtn").addEventListener("click", recenter);
   const useTilt = () => tilt.ok && settings.steer !== "touch";
   function showSteering() {
-    pad.hidden = useTilt();
+    pad.classList.toggle("touch", !useTilt());
     $("recenterBtn").hidden = !useTilt();
+    $("steerHint").textContent = useTilt() ? "" : "drag";
   }
 
   function updatePlayerInput(dt) {
@@ -310,7 +312,8 @@
     else if (useTilt()) push = Sim.clamp(wrapDeg(tilt.roll - tilt.zero) / S.range, -1, 1);
     input.raw = push;
     stepBall(push, dt);
-    me.input = ball.p;
+    // The skater follows the track; the ball moves your line across it.
+    Sim.laneControl(race, me, ball.p, dt);
   }
   // Draw the ball in the bowl (your lean) and a tick for where you're pushing.
   const onCurve = (x) => {
@@ -330,7 +333,6 @@
       tick.dataset.x = tx;
       tick.setAttribute("transform", `translate(${tx},0)`);
     }
-    if (!pad.hidden) knob.style.transform = `translateX(${-(input.raw || 0) * Math.min(110, pad.clientWidth * 0.42)}px)`;
   }
 
   // ---------- Race flow ----------
@@ -657,7 +659,7 @@
       focus = { x: p.x, y: p.y, vx: Math.cos(p.h) * 6, vy: Math.sin(p.h) * 6 };
     }
     const k = Math.min(1, dt * 4);
-    const ahead = H > W ? 0.6 : 0.45;
+    const ahead = H > W ? 0.3 : 0.45;
     cam.x += (focus.x + focus.vx * ahead - cam.x) * k;
     cam.y += (focus.y + focus.vy * ahead - cam.y) * k;
 
@@ -666,7 +668,9 @@
     cam.zoom = (cam.zoom || 12) + ((12 + spd * 0.2) - (cam.zoom || 12)) * Math.min(1, dt * 2);
     const scale = Math.min(W, H) / cam.zoom;
     ctx.save();
-    ctx.translate(W / 2, H * 0.5);
+    // Portrait: aim at the open ice between the top bar and the controls, so you
+    // (a little behind the camera's look-ahead point) sit just above the controls.
+    ctx.translate(W / 2, H > W ? H * 0.36 : H * 0.45);
     if (H > W) ctx.rotate(-Math.PI / 2); // portrait: rink upright
     ctx.scale(scale, -scale);
     ctx.translate(-cam.x, -cam.y);
