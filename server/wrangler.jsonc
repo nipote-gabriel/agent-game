@@ -1,9 +1,10 @@
 {
   // Short Track race server: one Durable Object ("Room") per race code.
-  // The Worker name must match the name you give it in the Cloudflare dashboard.
+  // The Worker name must match the Worker's name in the Cloudflare dashboard.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "short-track-server",
+  "name": "agent-game",
   "main": "src/index.js",
+  "workers_dev": true, // serve it at https://agent-game.<your-subdomain>.workers.dev
   "compatibility_date": "2025-09-01",
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]

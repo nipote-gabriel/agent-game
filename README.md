@@ -48,8 +48,9 @@ How it works: every phone simulates its own skater (so controls stay instant) an
 smoothly interpolated. Phones share the server's clock, so everyone's countdown ends together. The
 host's phone runs the AI skaters; if the host leaves, the next player takes over.
 
-The race server is in `server/`: a Cloudflare Worker with one Durable Object per race code
-(free plan). The site finds it through `public/config.js` (`window.ST_SERVER`), or `?server=` in the
+The race server is in `server/`: a Cloudflare Worker named `agent-game` with one Durable Object
+per race code (free plan), deployed by Cloudflare from this repo on every push to `main`
+(`wrangler.jsonc` at the repo root mirrors `server/wrangler.jsonc`, so either build folder works). The site finds it through `public/config.js` (`window.ST_SERVER`), or `?server=` in the
 page address for testing. Online racing stays hidden until it's set.
 
 Run the server locally with `cd server && npm install && npx wrangler dev`, then open the site with
