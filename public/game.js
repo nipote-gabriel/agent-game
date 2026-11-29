@@ -392,7 +392,7 @@
   // Ask for motion access from the tap itself (required on iPhone), then race.
   $("raceBtn").onclick = () => {
     enableTilt();
-    goLandscape();
+    goPortrait();
     startRace();
   };
   $("againBtn").onclick = startRace;
@@ -411,10 +411,10 @@
   }
   $("menuBtn").onclick = toMenu;
 
-  // ---------- Landscape ----------
-  // Phones race sideways. In portrait mid-race the game pauses and asks you to turn.
+  // ---------- Portrait ----------
+  // Phones race upright. Sideways mid-race, the game pauses and asks you to turn back.
   const isPhone = matchMedia("(pointer: coarse)").matches;
-  const needsRotate = () => isPhone && window.innerHeight > window.innerWidth;
+  const needsRotate = () => isPhone && window.innerWidth > window.innerHeight;
   function checkOrientation() {
     const racing = race && (state === "race" || state === "countdown");
     const show = racing && needsRotate();
@@ -426,13 +426,13 @@
     // Flipped the phone round (or rotated it)? Re-zero the steering so it doesn't jump.
     if (tilt.ok && Math.abs(wrapDeg(tilt.roll - tilt.zero)) > 60) recenter();
   });
-  function goLandscape() {
-    // Android: fullscreen + lock to landscape. (iPhone can't; it just shows the turn prompt.)
+  function goPortrait() {
+    // Android: fullscreen + lock to portrait. (iPhone can't; it just shows the turn prompt.)
     try {
       const el = document.documentElement;
       if (isPhone && el.requestFullscreen && !document.fullscreenElement) {
         el.requestFullscreen({ navigationUI: "hide" })
-          .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape"))
+          .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("portrait"))
           .catch(() => {});
       }
     } catch {}
@@ -647,8 +647,9 @@
     ctx.fillStyle = "#0b1730";
     ctx.fillRect(0, 0, W, H);
 
-    // Camera: the rink never rotates (only your phone turns); it follows you,
-    // looking a little ahead in the direction you're skating.
+    // Camera: the rink never rotates while you skate (only your phone turns); it
+    // follows you, looking ahead in the direction you're skating. On a tall
+    // (portrait) screen the rink is drawn upright so the straights run up/down.
     let focus = me || { x: 0, y: -R - 1, vx: 0, vy: 0 };
     if (state === "menu" || !race) {
       const t = performance.now() / 1000;
@@ -656,8 +657,9 @@
       focus = { x: p.x, y: p.y, vx: Math.cos(p.h) * 6, vy: Math.sin(p.h) * 6 };
     }
     const k = Math.min(1, dt * 4);
-    cam.x += (focus.x + focus.vx * 0.45 - cam.x) * k;
-    cam.y += (focus.y + focus.vy * 0.45 - cam.y) * k;
+    const ahead = H > W ? 0.6 : 0.45;
+    cam.x += (focus.x + focus.vx * ahead - cam.x) * k;
+    cam.y += (focus.y + focus.vy * ahead - cam.y) * k;
 
     // Zoom out a little with speed: ~12 m across the short side of the screen at rest, ~15 m flat out.
     const spd = me ? Math.hypot(me.vx, me.vy) : 8;
@@ -665,6 +667,7 @@
     const scale = Math.min(W, H) / cam.zoom;
     ctx.save();
     ctx.translate(W / 2, H * 0.5);
+    if (H > W) ctx.rotate(-Math.PI / 2); // portrait: rink upright
     ctx.scale(scale, -scale);
     ctx.translate(-cam.x, -cam.y);
 
@@ -837,12 +840,22 @@
   }
 
   function drawMinimap() {
+    // Same orientation as the main view: upright in portrait.
+    const upright = H > W;
+    const [cw, ch, css] = upright ? [90, 160, ["68px", "120px"]] : [160, 90, ["120px", "68px"]];
+    if (mini.width !== cw || mini.height !== ch) {
+      mini.width = cw;
+      mini.height = ch;
+      mini.style.width = css[0];
+      mini.style.height = css[1];
+    }
     const w = mini.width, h = mini.height;
     mctx.clearRect(0, 0, w, h);
     if (!race || state === "menu") return;
-    const s = Math.min(w / (RINK.hx * 2 + 2), h / (RINK.hy * 2 + 2));
+    const s = Math.min(w, h) / (RINK.hy * 2 + 2);
     mctx.save();
     mctx.translate(w / 2, h / 2);
+    if (upright) mctx.rotate(-Math.PI / 2);
     mctx.scale(s, -s);
     mctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
     mctx.lineWidth = 0.9;

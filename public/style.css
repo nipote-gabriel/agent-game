@@ -97,7 +97,7 @@ html, body {
 .leg-name { font-weight: 900; font-size: 1.35rem; letter-spacing: 0.1em; }
 .leg-sub { font-size: 0.72rem; opacity: 0.75; letter-spacing: 0.08em; }
 
-/* Landscape (how phones race): a leg button under each thumb, steering between */
+/* Wide screens (computers): a leg button at each side, steering between */
 @media (orientation: landscape) {
   #controls {
     grid-template-columns: minmax(130px, 22vw) 1fr minmax(130px, 22vw); grid-template-areas: "l steer r";
@@ -113,7 +113,7 @@ html, body {
 }
 #rotate { z-index: 30; background: rgba(6, 12, 26, 0.97); }
 .rot { display: inline-block; animation: rot 1.6s ease-in-out infinite; }
-@keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@keyframes rot { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0); } }
 
 /* Countdown */
 .countdown {
