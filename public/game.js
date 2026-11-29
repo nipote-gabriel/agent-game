@@ -17,7 +17,7 @@
 
   let race = null;
   let me = null;
-  let settings = { laps: 4, ai: "medium", sens: "low", steer: "tilt" };
+  let settings = { laps: 4, ai: "medium", sens: "low", steer: "tilt", view: "3d" };
   try {
     Object.assign(settings, JSON.parse(localStorage.getItem("st-settings")) || {});
   } catch {}
@@ -124,6 +124,11 @@
   }
   buildRink();
 
+  // 3D chase view (falls back to top-down if WebGL isn't available).
+  const canvas3d = $("view3d");
+  const view3d = window.createView3D ? window.createView3D({ canvas: canvas3d, rinkImg, colors: COLORS }) : null;
+  const use3d = () => Boolean(view3d) && settings.view !== "2d";
+
   // ---------- Canvas sizing ----------
   let W = 0, H = 0, DPR = 1;
   function resize() {
@@ -132,6 +137,7 @@
     H = window.innerHeight;
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
+    if (view3d) view3d.resize(W, H, DPR);
   }
   window.addEventListener("resize", resize);
   resize();
@@ -485,12 +491,13 @@
           (x.dataset.laps && +x.dataset.laps === settings.laps) ||
           (x.dataset.ai && x.dataset.ai === settings.ai) ||
           (x.dataset.sens && x.dataset.sens === settings.sens) ||
-          (x.dataset.steer && x.dataset.steer === settings.steer);
+          (x.dataset.steer && x.dataset.steer === settings.steer) ||
+          (x.dataset.view && x.dataset.view === settings.view);
         x.classList.toggle("on", Boolean(on));
       }
     }
   }
-  for (const segId of ["distSeg", "aiSeg", "sensSeg", "pauseSensSeg", "steerSeg", "pauseSteerSeg"]) {
+  for (const segId of ["distSeg", "aiSeg", "sensSeg", "pauseSensSeg", "steerSeg", "pauseSteerSeg", "viewSeg", "pauseViewSeg"]) {
     const seg = $(segId);
     seg.addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -500,6 +507,7 @@
       if (b.dataset.ai) settings.ai = b.dataset.ai;
       if (b.dataset.sens) settings.sens = b.dataset.sens;
       if (b.dataset.steer) settings.steer = b.dataset.steer;
+      if (b.dataset.view) settings.view = b.dataset.view;
       saveSettings();
       syncSegs();
       showSteering();
@@ -646,6 +654,8 @@
   // ---------- Drawing ----------
   function draw(dt) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    canvas3d.style.visibility = use3d() ? "visible" : "hidden";
+    if (use3d()) return draw3d(dt);
     ctx.fillStyle = "#0b1730";
     ctx.fillRect(0, 0, W, H);
 
@@ -734,6 +744,27 @@
       }
     } else {
       ctx.restore();
+    }
+    drawMinimap();
+  }
+
+  // 3D: three.js draws the world; this canvas only adds name tags on top.
+  function draw3d(dt) {
+    view3d.render({ race, me, menu: state === "menu" || !race, dt, portrait: H > W });
+    ctx.clearRect(0, 0, W, H);
+    if (race && state !== "menu") {
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (const sk of race.skaters) {
+        if (sk === me) continue;
+        const p = view3d.project(sk.x, sk.y, 1.55, W, H);
+        if (!p || p.y < 0 || p.y > H) continue;
+        const w = ctx.measureText(sk.name).width + 12;
+        ctx.fillStyle = "rgba(8, 16, 34, 0.7)";
+        ctx.fillRect(p.x - w / 2, p.y - 11, w, 16);
+        ctx.fillStyle = sk.color;
+        ctx.fillText(sk.name, p.x, p.y + 1);
+      }
     }
     drawMinimap();
   }

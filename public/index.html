@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <canvas id="view3d"></canvas>
   <canvas id="view"></canvas>
   <canvas id="minimap" width="160" height="90" aria-hidden="true" hidden></canvas>
 
@@ -84,6 +85,13 @@
         </div>
       </div>
       <div class="opt">
+        <span class="opt-label">View</span>
+        <div class="seg" id="viewSeg">
+          <button data-view="3d" class="on">3D<small>behind your skater</small></button>
+          <button data-view="2d">Top-down<small>whole rink</small></button>
+        </div>
+      </div>
+      <div class="opt">
         <span class="opt-label">Steering</span>
         <div class="seg" id="steerSeg">
           <button data-steer="tilt" class="on">Tilt<small>turn the phone</small></button>
@@ -132,6 +140,13 @@
       <h1>Paused</h1>
       <button id="resumeBtn" class="big">Resume</button>
       <div class="opt">
+        <span class="opt-label">View</span>
+        <div class="seg" id="pauseViewSeg">
+          <button data-view="3d">3D<small>behind your skater</small></button>
+          <button data-view="2d">Top-down<small>whole rink</small></button>
+        </div>
+      </div>
+      <div class="opt">
         <span class="opt-label">Steering</span>
         <div class="seg" id="pauseSteerSeg">
           <button data-steer="tilt">Tilt<small>turn the phone</small></button>
@@ -165,6 +180,8 @@
   </section>
 
   <script src="sim.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="view3d.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

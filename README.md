@@ -20,8 +20,9 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 - The race is about **mashing for speed** and **choosing your moment**: draft, swing out to pass, cut back
   in. Rivals move across to block a skater right behind them. Carry too much speed into a tight line and
   you slide wide, losing ground.
-- The rink doesn't rotate while you skate: it's drawn upright (straights running up and down the screen),
-  the camera follows you and looks ahead, and only your phone turns.
+- **View: 3D** (default) puts the camera low behind your skater, looking down the track and round the
+  turns, with 3D skaters that crouch, lean, push and put a hand down. **Top-down** shows the whole rink
+  from above (upright in portrait, never rotating). Switch in the menu or the pause menu.
 - **Steering sensitivity** (Dull / Low / Medium / High, in the menu and pause menu) works like mouse
   speed: lower settings need more turn for the same lean and the ball moves more slowly.
 - The **grip bar** shows how hard your blades are working; past the line you start to slide wide.
@@ -37,7 +38,9 @@ Distances: 500 m (4 laps), 1000 m (9 laps), 1500 m (14 laps). Rivals: easy, medi
 ## Files
 
 - `public/sim.js`: physics, AI and race rules (no DOM, also runs in Node)
-- `public/game.js`: rendering, touch/keyboard input, camera, HUD and race flow
+- `public/game.js`: top-down rendering, touch/tilt/keyboard input, HUD and race flow
+- `public/view3d.js`: the 3D chase view (three.js)
+- `public/vendor/three.min.js`: three.js r149 (MIT license, see `vendor/three.LICENSE.txt`)
 - `public/index.html`, `public/style.css`: page and UI
 
 Keyboard: ← / A lean in, → / D go wide, F = left leg, J = right leg.
