@@ -203,7 +203,7 @@
   document.addEventListener("dblclick", (e) => e.preventDefault());
 
   function legPush(leg) {
-    if (!race || !me || me.ai || paused) return;
+    if (!race || !me || me.ai || (paused && mode !== "online")) return;
     if (state === "countdown") return; // false starts just don't count
     const q = Sim.stroke(race, me, leg);
     if (q === 0) return;
@@ -352,6 +352,12 @@
     race.skaters.forEach((s, i) => Object.assign(s, pos[i]));
     race.skaters.forEach((s, i) => (s.helmet = COLORS[i].helmet));
     me = race.skaters[0];
+    mode = "solo";
+    beginRace();
+  }
+
+  // Common race setup (solo or online), once `race` and `me` are set.
+  function beginRace() {
     cam = { x: me.x, y: me.y, zoom: 12 };
     ball.p = ball.v = 0;
     particles = [];
@@ -359,6 +365,10 @@
     countdown = 3.6;
     $("menu").hidden = true;
     $("results").hidden = true;
+    $("online").hidden = true;
+    $("pause").hidden = true;
+    paused = false;
+    $("restartBtn").hidden = mode === "online";
     $("hud").hidden = false;
     mini.hidden = false;
     $("controls").hidden = false;
@@ -388,8 +398,19 @@
       list.appendChild(li);
     });
     const place = order.indexOf(me) + 1;
-    $("resTitle").textContent = place === 1 ? "🥇 Gold!" : place === 2 ? "🥈 Silver" : place === 3 ? "🥉 Bronze" : "4th place";
+    $("resTitle").textContent = place === 1 ? "🥇 Gold!" : place === 2 ? "🥈 Silver" : place === 3 ? "🥉 Bronze" : `${ordinal(place)} place`;
     $("resSub").textContent = `${settings.laps * 108 > 1000 ? "1500" : settings.laps * 108 > 500 ? "1000" : "500"} m · ${fmt(me.finishTime)}`;
+    // Online: only the host can start the next race; everyone can go back to the lobby.
+    const again = $("againBtn");
+    if (mode === "online") {
+      again.disabled = !Online.isHost();
+      again.textContent = Online.isHost() ? "Race again" : "Waiting for the host…";
+      $("menuBtn").textContent = "Lobby";
+    } else {
+      again.disabled = false;
+      again.textContent = "Race again";
+      $("menuBtn").textContent = "Menu";
+    }
     setTimeout(() => {
       if (state !== "done") return; // quit or restarted meanwhile
       $("results").hidden = false;
@@ -403,8 +424,16 @@
     goPortrait();
     startRace();
   };
-  $("againBtn").onclick = startRace;
+  $("againBtn").onclick = () => {
+    if (mode === "online") Online.send({ t: "start" });
+    else startRace();
+  };
   function toMenu() {
+    if (mode === "online") {
+      mode = "solo";
+      Online.leave(true);
+    }
+    $("online").hidden = true;
     state = "menu";
     paused = false;
     $("pause").hidden = true;
@@ -417,7 +446,205 @@
     $("menu").hidden = false;
     syncSegs();
   }
-  $("menuBtn").onclick = toMenu;
+  $("menuBtn").onclick = () => {
+    if (mode === "online") {
+      if (Online.isHost()) Online.send({ t: "lobby" });
+      showOnline("lobby");
+    } else toMenu();
+  };
+
+  // ---------- Online ----------
+  let mode = "solo"; // "solo" | "online"
+  let onlineStartAt = 0;
+  let onlineAi = "medium";
+  const savedName = () => load("st-name") || "";
+  function load(k) {
+    try {
+      return JSON.parse(localStorage.getItem(k));
+    } catch {
+      return null;
+    }
+  }
+  function store(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {}
+  }
+  $("onName").value = savedName();
+  $("onCode").addEventListener("input", (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "")));
+  const onMsg = (t) => ($("onMsg").textContent = t || "");
+
+  function showOnline(view) {
+    state = "menu";
+    $("menu").hidden = true;
+    $("results").hidden = true;
+    $("hud").hidden = true;
+    mini.hidden = true;
+    $("controls").hidden = true;
+    $("countdown").hidden = true;
+    $("pause").hidden = true;
+    $("online").hidden = false;
+    $("onJoin").hidden = view !== "join";
+    $("onLobby").hidden = view !== "lobby";
+    if (view === "lobby" && Online.lobby) renderLobby(Online.lobby);
+  }
+  $("onlineBtn").hidden = !Online.available; // shown once the race server is set up (config.js)
+  $("onlineBtn").onclick = () => {
+    if (!Online.available) {
+      alert("Online racing isn't switched on yet: the race server needs to be set up first.");
+      return;
+    }
+    enableTilt(); // ask for motion access now, from a tap
+    onMsg("");
+    showOnline("join");
+  };
+  $("onBack").onclick = () => toMenu();
+
+  async function joinRace(code) {
+    const name = $("onName").value.trim();
+    store("st-name", name);
+    onMsg("Connecting…");
+    try {
+      await Online.connect(code, name);
+      mode = "online";
+      onMsg("");
+      showOnline("lobby");
+    } catch (e) {
+      onMsg(e.message || "Couldn't join that race.");
+    }
+  }
+  $("onCreate").onclick = async () => {
+    onMsg("Creating a race…");
+    try {
+      await joinRace(await Online.newCode());
+    } catch {
+      onMsg("Couldn't reach the race server.");
+    }
+  };
+  $("onJoinBtn").onclick = () => {
+    const code = $("onCode").value.trim();
+    if (code.length !== 4) return onMsg("Enter the 4-letter race code.");
+    joinRace(code);
+  };
+  $("onLeave").onclick = () => toMenu();
+  $("onStart").onclick = () => Online.send({ t: "start" });
+  $("onShare").onclick = async () => {
+    const params = new URLSearchParams({ room: Online.code });
+    const srv = new URLSearchParams(location.search).get("server");
+    if (srv) params.set("server", srv);
+    const url = `${location.origin}${location.pathname}?${params}`;
+    try {
+      if (navigator.share) return await navigator.share({ title: "Short Track", text: `Race me! Code ${Online.code}`, url });
+      await navigator.clipboard.writeText(url);
+      $("onWait").textContent = "Invite link copied!";
+    } catch {}
+  };
+  // Host settings
+  for (const [segId, key] of [["onDistSeg", "onlaps"], ["onFillSeg", "onfill"], ["onAiSeg", "onai"]]) {
+    $(segId).addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || !Online.isHost()) return;
+      const v = b.dataset[key];
+      if (key === "onlaps") Online.send({ t: "settings", laps: +v });
+      if (key === "onfill") Online.send({ t: "settings", fill: v === "1" });
+      if (key === "onai") Online.send({ t: "settings", ai: v });
+    });
+  }
+
+  function renderLobby(m) {
+    $("onCodeShow").textContent = Online.code || "";
+    const list = $("onPlayers");
+    list.innerHTML = "";
+    for (let slot = 0; slot < 4; slot++) {
+      const p = m.players.find((x) => x.slot === slot);
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="sw"></span><span class="nm"></span>`;
+      li.children[0].style.background = COLORS[slot].color;
+      if (p) {
+        li.children[1].textContent = p.name + (p.id === Online.myId ? " (you)" : "");
+        if (p.id === Online.myId) li.className = "me";
+        if (p.id === m.hostId) li.insertAdjacentHTML("beforeend", `<span class="tag">host</span>`);
+      } else {
+        li.className = "empty";
+        li.children[1].textContent = m.settings.fill ? "AI skater" : "Empty";
+      }
+      list.appendChild(li);
+    }
+    const host = m.hostId === Online.myId;
+    const s = m.settings;
+    for (const b of $("onDistSeg").children) b.classList.toggle("on", +b.dataset.onlaps === s.laps);
+    for (const b of $("onFillSeg").children) b.classList.toggle("on", (b.dataset.onfill === "1") === s.fill);
+    for (const b of $("onAiSeg").children) b.classList.toggle("on", b.dataset.onai === s.ai);
+    for (const b of $("onHostOpts").querySelectorAll("button")) b.disabled = !host;
+    $("onAiOpt").hidden = !s.fill;
+    $("onStart").hidden = !host;
+    $("onWait").textContent = host
+      ? m.players.length < 2 ? "Share the code so friends can join, or start now." : `${m.players.length} skaters ready.`
+      : "Waiting for the host to start…";
+  }
+
+  Online.on("lobby", (m) => {
+    if (!$("online").hidden) renderLobby(m);
+  });
+  Online.on("start", (m) => startOnlineRace(m));
+  Online.on("error", (msg) => onMsg(msg));
+  Online.on("left", (m) => {
+    if (!race || mode !== "online") return;
+    const gone = race.skaters.find((s) => s.netKey === m.id);
+    if (gone && !gone.gone) {
+      gone.gone = true;
+      gone.name += " (left)";
+      if (!gone.finished) say(`${gone.name.replace(" (left)", "")} left the race`, "#ffc53d", 1.5);
+    }
+    // We're the new host: take over running the AI skaters.
+    if (Online.isHost()) {
+      for (const s of race.skaters) {
+        if (s.remote && s.netKey && s.netKey.startsWith("ai")) {
+          s.remote = false;
+          s.ai = Sim.makeAI(onlineAi, s.slot);
+          s.s = Sim.trackS(s.x, s.y);
+        }
+      }
+    }
+  });
+  Online.on("closed", () => {
+    if (mode !== "online") return;
+    toMenu();
+    alert("Lost the connection to the race.");
+  });
+
+  function startOnlineRace(m) {
+    mode = "online";
+    onlineStartAt = m.startAt;
+    onlineAi = m.ai;
+    const host = Online.isHost();
+    const players = m.roster.map((r) => ({
+      name: r.id === Online.myId ? "You" : r.name,
+      color: COLORS[r.slot].color,
+      ai: r.kind === "ai" && host ? m.ai : null,
+    }));
+    race = Sim.createRace({ laps: m.laps, players });
+    race.skaters.forEach((s, i) => {
+      const r = m.roster[i];
+      s.slot = r.slot;
+      s.helmet = COLORS[r.slot].helmet;
+      s.netKey = r.kind === "human" ? r.id : "ai" + r.slot;
+      if (r.id !== Online.myId && !(r.kind === "ai" && host)) s.remote = true;
+    });
+    me = race.skaters.find((s) => s.netKey === Online.myId);
+    settings.laps = m.laps;
+    beginRace();
+  }
+
+  // Opened from an invite link (?room=CODE): go straight to joining.
+  const inviteCode = new URLSearchParams(location.search).get("room");
+  if (inviteCode && Online.available) {
+    setTimeout(() => {
+      showOnline("join");
+      $("onCode").value = inviteCode.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+      onMsg(savedName() ? "Tap Join to race." : "Enter your name, then tap Join.");
+    }, 0);
+  }
 
   // ---------- Portrait ----------
   // Phones race upright. Sideways mid-race, the game pauses and asks you to turn back.
@@ -531,7 +758,9 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (race && state !== "menu" && !paused) {
+    if (race && state !== "menu" && (!paused || mode === "online")) {
+      // Online: the countdown runs on the server's clock so everyone starts together.
+      if (mode === "online" && state === "countdown") countdown = (onlineStartAt - Online.now()) / 1000 + 0.6;
       if (state === "countdown") {
         countdown -= dt;
         const n = Math.ceil(countdown - 0.6);
@@ -545,12 +774,14 @@
         countdown -= dt;
         if (countdown <= 0) $("countdown").hidden = true;
       }
+      if (mode === "online") Online.applyRemote(race);
       acc += dt;
       while (acc >= STEP) {
         if (!me.ai) updatePlayerInput(STEP);
         Sim.step(race, STEP);
         acc -= STEP;
       }
+      if (mode === "online" && race.started) Online.maybeSend(race, me);
       handleEvents();
       // After you cross the line, let the others finish (up to 8 s) before the results.
       if (state === "race" && me.finished && (race.skaters.every((s) => s.finished) || race.t - me.finishTime > 8)) finishRace();
@@ -566,7 +797,11 @@
       if (e.type === "fall" && e.id === me.id) say(e.why === "slid out" ? "WIPEOUT! Too much lean for that speed" : "DOWN!", "#ff4d4f", 1.6);
       if (e.type === "fall" && e.id !== me.id) say(`${race.skaters[e.id].name} is down!`, "#ffc53d", 1.1);
       if (e.type === "block" && e.id === me.id) say("Clipped a block!", "#ffc53d", 0.8);
-      if (e.type === "finish" && e.id === me.id) say(e.place === 1 ? "WINNER!" : `${ordinal(e.place)}!`, "#fff", 2);
+      if (e.type === "finish" && e.id === me.id) {
+        // Place from the standings (online, other phones' finishers count too).
+        const place = Sim.standings(race).indexOf(me) + 1;
+        say(place === 1 ? "WINNER!" : `${ordinal(place)}!`, "#fff", 2);
+      }
       if (e.type === "fall") burst(race.skaters[e.id], 26);
     }
     race.events.length = 0;

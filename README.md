@@ -38,11 +38,31 @@ on a 108 m oval. Every turn is a left turn, and the turns are where races are wo
 
 Distances: 500 m (4 laps), 1000 m (9 laps), 1500 m (14 laps). Rivals: easy, medium or hard.
 
+## Online racing
+
+Up to 4 phones race together; empty spots can be filled with AI skaters. One player creates a race
+and shares the 4-letter code (or invite link); the host picks the distance and AI, then starts.
+
+How it works: every phone simulates its own skater (so controls stay instant) and sends its state
+~15 times a second through a small race server; other skaters are drawn ~110 ms in the past and
+smoothly interpolated. Phones share the server's clock, so everyone's countdown ends together. The
+host's phone runs the AI skaters; if the host leaves, the next player takes over.
+
+The race server is in `server/`: a Cloudflare Worker with one Durable Object per race code
+(free plan). The site finds it through `public/config.js` (`window.ST_SERVER`), or `?server=` in the
+page address for testing. Online racing stays hidden until it's set.
+
+Run the server locally with `cd server && npm install && npx wrangler dev`, then open the site with
+`?server=http://127.0.0.1:8787`.
+
 ## Files
 
 - `public/sim.js`: physics, AI and race rules (no DOM, also runs in Node)
 - `public/game.js`: top-down rendering, touch/tilt/keyboard input, HUD and race flow
 - `public/view3d.js`: the 3D chase view (three.js)
+- `public/online.js`: online racing client (lobby, clock sync, sending/interpolating skaters)
+- `public/config.js`: the race server address
+- `server/`: the race server (Cloudflare Worker + Durable Objects)
 - `public/vendor/three.min.js`: three.js r149 (MIT license, see `vendor/three.LICENSE.txt`)
 - `public/index.html`, `public/style.css`: page and UI
 

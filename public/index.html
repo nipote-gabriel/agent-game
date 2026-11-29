@@ -108,6 +108,7 @@
         </div>
       </div>
       <button id="raceBtn" class="big">Race</button>
+      <button id="onlineBtn" class="ghost online-btn">🌐 Race online with friends</button>
       <details class="how">
         <summary>How to skate</summary>
         <ul>
@@ -168,6 +169,62 @@
     </div>
   </section>
 
+  <!-- Online: join or create a race, then the lobby -->
+  <section id="online" class="overlay" hidden>
+    <div class="panel">
+      <div id="onJoin" class="stack">
+        <div class="logo">🌐</div>
+        <h1>Race online</h1>
+        <p class="sub">Up to 4 phones. Empty spots get AI skaters.</p>
+        <input id="onName" class="text-in" maxlength="14" placeholder="Your name" autocomplete="nickname" />
+        <button id="onCreate" class="big">Create a race</button>
+        <div class="divider"><span>or join one</span></div>
+        <div class="join-row">
+          <input id="onCode" class="text-in code-in" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button id="onJoinBtn" class="ghost">Join</button>
+        </div>
+        <p id="onMsg" class="sub on-msg"></p>
+        <button id="onBack" class="ghost">Back</button>
+      </div>
+      <div id="onLobby" class="stack" hidden>
+        <button id="onShare" class="codebox" aria-label="Share the race code">
+          <span class="sub">Race code</span>
+          <strong id="onCodeShow" class="code"></strong>
+          <span class="share-hint">Tap to share the invite link</span>
+        </button>
+        <ol id="onPlayers" class="results"></ol>
+        <div id="onHostOpts" class="stack">
+          <div class="opt">
+            <span class="opt-label">Distance</span>
+            <div class="seg" id="onDistSeg">
+              <button data-onlaps="4">500 m<small>4 laps</small></button>
+              <button data-onlaps="9">1000 m<small>9 laps</small></button>
+              <button data-onlaps="14">1500 m<small>14 laps</small></button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label">Empty spots</span>
+            <div class="seg" id="onFillSeg">
+              <button data-onfill="1">AI skaters</button>
+              <button data-onfill="0">Leave empty</button>
+            </div>
+          </div>
+          <div class="opt" id="onAiOpt">
+            <span class="opt-label">AI rivals</span>
+            <div class="seg" id="onAiSeg">
+              <button data-onai="easy">Easy</button>
+              <button data-onai="medium">Medium</button>
+              <button data-onai="hard">Hard</button>
+            </div>
+          </div>
+        </div>
+        <p id="onWait" class="sub"></p>
+        <button id="onStart" class="big">Start race</button>
+        <button id="onLeave" class="ghost">Leave</button>
+      </div>
+    </div>
+  </section>
+
   <!-- Results -->
   <section id="results" class="overlay" hidden>
     <div class="panel">
@@ -179,7 +236,9 @@
     </div>
   </section>
 
+  <script src="config.js"></script>
   <script src="sim.js"></script>
+  <script src="online.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="view3d.js"></script>
   <script src="game.js"></script>

@@ -129,6 +129,9 @@
   }
 
   function physics(race, sk, dt) {
+    // Remote skaters (other phones in an online race) are positioned from the
+    // network, not simulated here.
+    if (sk.remote) return;
     sk.strokeAnim = Math.max(0, sk.strokeAnim - dt * 3.2);
     sk.blockCooldown = Math.max(0, sk.blockCooldown - dt);
 
@@ -265,14 +268,29 @@
     for (let i = 0; i < sks.length; i++)
       for (let j = i + 1; j < sks.length; j++) {
         const a = sks[i], b = sks[j];
+        if (a.remote && b.remote) continue; // their phones handle that
         const dx = b.x - a.x, dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
         if (d >= r2 || d === 0) continue;
         const nx = dx / d, ny = dy / d;
+        const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (a.remote || b.remote) {
+          // Bumping a skater from another phone: only our own skater is moved
+          // (theirs is moved by their phone, which sees the same bump).
+          const mine = a.remote ? b : a, sgn = a.remote ? 1 : -1;
+          mine.x += sgn * nx * (r2 - d);
+          mine.y += sgn * ny * (r2 - d);
+          if (vn < 0) {
+            mine.vx += sgn * nx * -vn * 0.6;
+            mine.vy += sgn * ny * -vn * 0.6;
+            if (-vn > 5.5) fall(race, mine, "collision");
+            else if (-vn > 1.5) race.events.push({ type: "bump", ids: [a.id, b.id] });
+          }
+          continue;
+        }
         const push = (r2 - d) / 2;
         a.x -= nx * push; a.y -= ny * push;
         b.x += nx * push; b.y += ny * push;
-        const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (vn >= 0) continue;
         const j2 = -vn * 0.6;
         a.vx -= nx * j2; a.vy -= ny * j2;
@@ -285,6 +303,7 @@
   }
 
   function progress(race, sk) {
+    if (sk.remote) return; // distance comes from their phone
     const s = trackS(sk.x, sk.y);
     let ds = s - sk.s;
     if (ds < -L / 2) ds += L;
@@ -443,7 +462,7 @@
   // Race order: finished first (by place), then by distance covered.
   function standings(race) {
     return [...race.skaters].sort((a, b) => {
-      if (a.finished && b.finished) return a.place - b.place;
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished !== b.finished) return a.finished ? -1 : 1;
       return b.dist - a.dist;
     });
@@ -453,6 +472,7 @@
     P, Lh, R, L, RINK, START_S,
     trackS, innerDist, pointAt, inTurn, wrap, clamp,
     createRace, stroke, step, standings, laneControl, LANE,
+    makeAI: (level, i) => aiProfile(level, i),
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sim = api;

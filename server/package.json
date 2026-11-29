@@ -1,0 +1,14 @@
+{
+  "name": "short-track-server",
+  "version": "1.0.0",
+  "description": "Short Track race server (Cloudflare Worker + Durable Objects)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "wrangler": "^4.169.0"
+  },
+  "private": true
+}
