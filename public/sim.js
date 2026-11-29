@@ -312,7 +312,9 @@
     MAX: 6.2, // ...or the pads
     SPEED: 2.4, // m/s across the track at full push (inside the band)
     DEAD: 0.15, // pushes smaller than this hold your line (so it stops when you straighten up)
-    AGGRESSIVE: 0.8, // pushes weaker than this can't leave the band
+    AGGRESSIVE: 0.8, // pushes weaker than this can't leave the band toward the pads...
+    AGGRESSIVE_IN: 0.7, // ...or (a little easier) toward the inside / blocks
+    IN_PUSH: 0.8, // how fast a hard push carries you past the band's inner edge (outer: 0.6)
     RETURN: 0.9, // m/s the band's edge eases you back
   };
 
@@ -335,12 +337,14 @@
     if (sk.lane == null) sk.lane = clamp(actual, LANE.IN_SOFT, LANE.OUT_SOFT);
     const mag = Math.abs(push);
     if (mag < LANE.DEAD) push = 0;
-    const hard = mag > LANE.AGGRESSIVE ? (mag - LANE.AGGRESSIVE) / (1 - LANE.AGGRESSIVE) : 0;
+    const over = (limit) => (mag > limit ? (mag - limit) / (1 - limit) : 0);
+    const hardIn = push > 0 ? over(LANE.AGGRESSIVE_IN) : 0;
+    const hardOut = push < 0 ? over(LANE.AGGRESSIVE) : 0;
     let v = -push * LANE.SPEED;
-    if (v < 0 && sk.lane < LANE.IN_SOFT) v *= hard * 0.6;
-    if (v > 0 && sk.lane > LANE.OUT_SOFT) v *= hard * 0.6;
-    if (sk.lane < LANE.IN_SOFT && !(push > 0 && hard > 0)) v += LANE.RETURN;
-    if (sk.lane > LANE.OUT_SOFT && !(push < 0 && hard > 0)) v -= LANE.RETURN;
+    if (v < 0 && sk.lane < LANE.IN_SOFT) v *= hardIn * LANE.IN_PUSH;
+    if (v > 0 && sk.lane > LANE.OUT_SOFT) v *= hardOut * 0.6;
+    if (sk.lane < LANE.IN_SOFT && !hardIn) v += LANE.RETURN;
+    if (sk.lane > LANE.OUT_SOFT && !hardOut) v -= LANE.RETURN;
     sk.lane = clamp(sk.lane + v * dt, LANE.MIN, LANE.MAX);
     // Too fast for your line: the slide carries you wide (you lose ground, not
     // the race). And if a bump knocks you off your line, your line shifts too.
