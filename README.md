@@ -48,6 +48,11 @@ How it works: every phone simulates its own skater (so controls stay instant) an
 smoothly interpolated. Phones share the server's clock, so everyone's countdown ends together. The
 host's phone runs the AI skaters; if the host leaves, the next player takes over.
 
+Switching apps drops a phone's connection, so the server keeps a disconnected player's spot for 60
+seconds (others see them as "away"). The phone reconnects by itself (immediately when you come back
+to the app, with a heartbeat to catch dead connections) and carries on in the same race; if the page
+was reloaded, it rejoins where your skater was last seen. Leaving on purpose frees the spot at once.
+
 The race server is in `server/`: a Cloudflare Worker named `agent-game` with one Durable Object
 per race code (free plan), deployed by Cloudflare from this repo on every push to `main`
 (`wrangler.jsonc` at the repo root mirrors `server/wrangler.jsonc`, so either build folder works). The site finds it through `public/config.js` (`window.ST_SERVER`), or `?server=` in the

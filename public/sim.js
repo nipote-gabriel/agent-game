@@ -452,7 +452,7 @@
   // One fixed physics step for the whole race.
   function step(race, dt) {
     if (race.started) race.t += dt;
-    for (const sk of race.skaters) if (sk.ai && race.started) aiControl(race, sk, dt);
+    for (const sk of race.skaters) if (sk.ai && !sk.remote && race.started) aiControl(race, sk, dt);
     for (const sk of race.skaters) physics(race, sk, dt);
     collisions(race);
     if (race.started) for (const sk of race.skaters) progress(race, sk);

@@ -11,6 +11,24 @@
   const wsUrl = (code) => SERVER.replace(/^http/, "ws") + "/room/" + code;
 
   const SEND_HZ = 15;
+  const GIVE_UP_MS = 60000; // the server keeps your spot this long after a dropped connection
+
+  // A stable player id for this phone, so the server recognises you when you reconnect.
+  const PID = (() => {
+    try {
+      let id = localStorage.getItem("st-pid");
+      if (!id) localStorage.setItem("st-pid", (id = crypto.randomUUID()));
+      return id;
+    } catch {
+      return crypto.randomUUID();
+    }
+  })();
+  const remember = (v) => {
+    try {
+      if (v) sessionStorage.setItem("st-online", JSON.stringify(v));
+      else sessionStorage.removeItem("st-online");
+    } catch {}
+  };
   const DELAY_MS = 110; // how far in the past remote skaters are drawn
   // Skater fields sent over the network, in this order.
   const FIELDS = ["x", "y", "vx", "vy", "h", "steer", "load", "hand", "slip", "fallen", "strokeLeg", "strokeAnim", "dist", "finishTime", "lane"];
@@ -30,11 +48,12 @@
     return a < 0 ? a + Math.PI : a - Math.PI;
   };
 
-  window.Online = {
+  const api = (window.Online = {
     available: Boolean(SERVER),
     server: SERVER,
     ws: null,
     myId: null,
+    pid: PID,
     hostId: null,
     lobby: null,
     raceId: 0,
@@ -65,20 +84,45 @@
       return j.code;
     },
 
+    // The race we were in, if this page was reloaded mid-race (e.g. by iOS).
+    saved() {
+      try {
+        return JSON.parse(sessionStorage.getItem("st-online"));
+      } catch {
+        return null;
+      }
+    },
+
+    // Join a race. Resolves once the server welcomes us; afterwards a dropped
+    // connection is retried automatically (see reconnect).
     connect(code, name) {
       this.leave(true);
+      this.want = { code, name };
+      this.code = code;
+      remember(this.want);
+      return this.open();
+    },
+
+    open() {
       return new Promise((resolve, reject) => {
         let settled = false;
-        const ws = new WebSocket(wsUrl(code));
+        const ws = new WebSocket(wsUrl(this.want.code));
         this.ws = ws;
-        this.code = code;
         this.samples = [];
         ws.onopen = () => {
-          ws.send(JSON.stringify({ t: "hello", name }));
+          this.heard = Date.now();
+          ws.send(JSON.stringify({ t: "hello", name: this.want.name, pid: PID }));
           this.ping();
-          this.pingTimer = setInterval(() => this.ping(), 2000);
+          clearInterval(this.pingTimer);
+          // Heartbeat: if the server's gone quiet, the connection is dead (phones can
+          // keep a "zombie" socket after you switch apps), so drop it and reconnect.
+          this.pingTimer = setInterval(() => {
+            if (Date.now() - this.heard > 6000) return this.drop();
+            this.ping();
+          }, 2000);
         };
         ws.onmessage = (e) => {
+          this.heard = Date.now();
           let m;
           try {
             m = JSON.parse(e.data);
@@ -87,9 +131,15 @@
           }
           if (m.t === "welcome") {
             this.myId = m.id;
-            if (!settled) (settled = true), resolve(code);
+            this.lostAt = 0;
+            clearTimeout(this.retryTimer);
+            if (!settled) (settled = true), resolve(this.want.code);
+            if (m.rejoin) this.emit("rejoined");
           }
           if (m.t === "error") {
+            // Refused (full / already started): don't keep retrying.
+            this.want = null;
+            remember(null);
             if (!settled) (settled = true), reject(new Error(m.msg));
             else this.emit("error", m.msg);
           }
@@ -97,21 +147,52 @@
         };
         ws.onclose = () => {
           clearInterval(this.pingTimer);
-          if (!settled) (settled = true), reject(new Error("Couldn't connect to the race server."));
-          if (this.ws === ws) {
-            this.ws = null;
-            this.emit("closed");
+          if (this.ws !== ws) return; // replaced or left on purpose
+          this.ws = null;
+          if (!settled) {
+            settled = true;
+            // First connection failed outright.
+            if (!this.lostAt) return reject(new Error("Couldn't connect to the race server."));
           }
+          if (this.want) this.reconnect();
         };
       });
     },
 
+    // Connection dropped (switched apps, lost signal): keep trying for a while.
+    reconnect() {
+      if (!this.want || this.ws) return;
+      if (!this.lostAt) {
+        this.lostAt = Date.now();
+        this.tries = 0;
+        this.emit("reconnecting");
+      }
+      if (Date.now() - this.lostAt > GIVE_UP_MS) {
+        this.want = null;
+        remember(null);
+        this.lostAt = 0;
+        return this.emit("closed");
+      }
+      clearTimeout(this.retryTimer);
+      const delay = Math.min(4000, 300 * 2 ** this.tries++);
+      this.retryTimer = setTimeout(() => {
+        if (this.ws || !this.want) return;
+        this.open().catch(() => {});
+      }, document.hidden ? Math.max(delay, 2000) : delay);
+    },
+
+    // Leave on purpose (gives up your spot straight away).
     leave(quiet) {
       clearInterval(this.pingTimer);
-      if (this.ws) {
-        const ws = this.ws;
-        this.ws = null;
+      clearTimeout(this.retryTimer);
+      const ws = this.ws;
+      this.ws = null;
+      this.want = null;
+      this.lostAt = 0;
+      remember(null);
+      if (ws) {
         try {
+          if (ws.readyState === 1) ws.send(JSON.stringify({ t: "leave" }));
           ws.close();
         } catch {}
       }
@@ -126,6 +207,35 @@
 
     ping() {
       this.send({ t: "ping", c: Date.now() });
+    },
+
+    // Back in the app: reconnect straight away instead of waiting for the next retry,
+    // and check an open-looking connection is really alive.
+    wake() {
+      if (!this.want) return;
+      if (!this.ws) {
+        clearTimeout(this.retryTimer);
+        this.open().catch(() => {});
+        return;
+      }
+      const sent = Date.now();
+      this.ping();
+      setTimeout(() => {
+        if (this.ws && this.heard < sent) this.drop();
+      }, 2500);
+    },
+
+    // Abandon the current socket (dead or stuck) and reconnect.
+    drop() {
+      const ws = this.ws;
+      if (!ws) return;
+      this.ws = null;
+      clearInterval(this.pingTimer);
+      ws.onclose = ws.onmessage = null;
+      try {
+        ws.close();
+      } catch {}
+      if (this.want) this.reconnect();
     },
 
     handle(m) {
@@ -162,6 +272,13 @@
         case "left":
           this.hostId = m.hostId;
           this.emit("left", m);
+          break;
+        case "away":
+          this.hostId = m.hostId;
+          this.emit("away", m);
+          break;
+        case "back":
+          this.emit("back", m);
           break;
       }
     },
@@ -212,18 +329,25 @@
             return av + (bv - av) * f;
           });
         }
-        FIELDS.forEach((name, i) => {
-          const v = k[i];
-          if (name === "hand") sk.hand = v > 0.5;
-          else if (name === "finishTime") {
-            if (v >= 0 && !sk.finished) {
-              sk.finished = true;
-              sk.finishTime = v;
-            }
-          } else if (name === "lane") sk.lane = v === -9 ? null : v;
-          else sk[name] = v;
-        });
+        this.applyState(sk, k);
       }
     },
-  };
+
+    // Copy a packed state onto a skater.
+    applyState(sk, k) {
+      FIELDS.forEach((name, i) => {
+        const v = k[i];
+        if (name === "hand") sk.hand = v > 0.5;
+        else if (name === "finishTime") {
+          if (v >= 0 && !sk.finished) {
+            sk.finished = true;
+            sk.finishTime = v;
+          }
+        } else if (name === "lane") sk.lane = v === -9 ? null : v;
+        else sk[name] = v;
+      });
+    },
+  });
+  document.addEventListener("visibilitychange", () => !document.hidden && api.wake());
+  window.addEventListener("online", () => api.wake());
 })();

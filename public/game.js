@@ -561,7 +561,7 @@
       li.innerHTML = `<span class="sw"></span><span class="nm"></span>`;
       li.children[0].style.background = COLORS[slot].color;
       if (p) {
-        li.children[1].textContent = p.name + (p.id === Online.myId ? " (you)" : "");
+        li.children[1].textContent = p.name + (p.id === Online.myId ? " (you)" : p.away ? " (away)" : "");
         if (p.id === Online.myId) li.className = "me";
         if (p.id === m.hostId) li.insertAdjacentHTML("beforeend", `<span class="tag">host</span>`);
       } else {
@@ -585,6 +585,7 @@
 
   Online.on("lobby", (m) => {
     if (!$("online").hidden) renderLobby(m);
+    takeOverAI();
   });
   Online.on("start", (m) => startOnlineRace(m));
   Online.on("error", (msg) => onMsg(msg));
@@ -596,24 +597,58 @@
       gone.name += " (left)";
       if (!gone.finished) say(`${gone.name.replace(" (left)", "")} left the race`, "#ffc53d", 1.5);
     }
-    // We're the new host: take over running the AI skaters.
-    if (Online.isHost()) {
-      for (const s of race.skaters) {
-        if (s.remote && s.netKey && s.netKey.startsWith("ai")) {
-          s.remote = false;
-          s.ai = Sim.makeAI(onlineAi, s.slot);
-          s.s = Sim.trackS(s.x, s.y);
-        }
+    takeOverAI();
+  });
+  // Only the host's phone runs the AI skaters; everyone else just shows them.
+  // Called whenever the host might have changed.
+  function takeOverAI() {
+    if (!race || mode !== "online") return;
+    const host = Online.isHost();
+    for (const s of race.skaters) {
+      if (!s.netKey || !s.netKey.startsWith("ai")) continue;
+      if (host && s.remote) {
+        s.remote = false;
+        s.ai = s.ai || Sim.makeAI(onlineAi, s.slot);
+        s.s = Sim.trackS(s.x, s.y);
+      } else if (!host && !s.remote) {
+        s.remote = true; // the new host's phone sends them now
       }
     }
+  }
+  const tag = (s, suffix) => (s.name = (s.baseName || (s.baseName = s.name)) + suffix);
+  Online.on("away", (m) => {
+    const s = race && mode === "online" && race.skaters.find((x) => x.netKey === m.id);
+    if (s && !s.gone) tag(s, " (away)");
+    takeOverAI();
+  });
+  Online.on("back", (m) => {
+    const s = race && mode === "online" && race.skaters.find((x) => x.netKey === m.id);
+    if (s && !s.gone) tag(s, "");
+  });
+  Online.on("reconnecting", () => {
+    if (mode !== "online") return;
+    say("Reconnecting…", "#ffc53d", 60);
+    if (!$("online").hidden) $("onWait").textContent = "Reconnecting…";
+  });
+  Online.on("rejoined", () => {
+    if (mode !== "online") return;
+    takeOverAI();
+    say("Back in the race!", "#3ddc84", 1.5);
+    if (!$("online").hidden && Online.lobby) renderLobby(Online.lobby);
   });
   Online.on("closed", () => {
     if (mode !== "online") return;
     toMenu();
-    alert("Lost the connection to the race.");
+    alert("Lost the connection to the race and couldn't get back in.");
   });
 
   function startOnlineRace(m) {
+    // Reconnected mid-race: carry on with the race we already have.
+    if (m.resume && race && mode === "online" && race.raceId === m.raceId && state !== "menu") {
+      if (race.started) race.t = (Online.now() - m.startAt) / 1000; // catch up with the race clock
+      takeOverAI();
+      return;
+    }
     mode = "online";
     onlineStartAt = m.startAt;
     onlineAi = m.ai;
@@ -632,13 +667,42 @@
       if (r.id !== Online.myId && !(r.kind === "ai" && host)) s.remote = true;
     });
     me = race.skaters.find((s) => s.netKey === Online.myId);
+    race.raceId = m.raceId;
     settings.laps = m.laps;
     beginRace();
+    // Rejoining a race already under way (e.g. the page was reloaded): pick up
+    // where everyone was last seen, on the race's clock.
+    if (m.resume && Online.now() > m.startAt) {
+      race.started = true;
+      state = "race";
+      countdown = -1;
+      $("countdown").hidden = true;
+      race.t = (Online.now() - m.startAt) / 1000;
+      for (const s of race.skaters) {
+        const last = m.last && m.last[s.netKey];
+        if (!last) continue;
+        Online.applyState(s, last.k);
+        s.s = Sim.trackS(s.x, s.y);
+      }
+      say("Back in the race!", "#3ddc84", 1.5);
+    }
+  }
+
+  // The page was reloaded mid-race (iOS does this after a long app switch): rejoin.
+  const savedRace = Online.available && Online.saved();
+  if (savedRace && savedRace.code) {
+    setTimeout(async () => {
+      showOnline("join");
+      $("onName").value = savedRace.name || savedName();
+      $("onCode").value = savedRace.code;
+      onMsg("Reconnecting to your race…");
+      await joinRace(savedRace.code);
+    }, 0);
   }
 
   // Opened from an invite link (?room=CODE): go straight to joining.
   const inviteCode = new URLSearchParams(location.search).get("room");
-  if (inviteCode && Online.available) {
+  if (inviteCode && Online.available && !savedRace) {
     setTimeout(() => {
       showOnline("join");
       $("onCode").value = inviteCode.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
@@ -704,7 +768,7 @@
   });
   $("quitBtn").addEventListener("click", toMenu);
   // Pause automatically if you switch apps or lock the phone mid-race.
-  document.addEventListener("visibilitychange", () => document.hidden && pause());
+  document.addEventListener("visibilitychange", () => document.hidden && mode !== "online" && pause());
   window.addEventListener("keydown", (e) => {
     if (e.code !== "Escape" && e.code !== "KeyP") return;
     paused ? resume() : pause();
